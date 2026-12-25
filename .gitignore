@@ -1,0 +1,23 @@
+# Only the finished website goes to GitHub.
+node_modules/
+dist/
+.claude/
+.vercel/
+.env*
+*.log
+*.out
+# Working files, reference photographs and videos stay on this computer.
+/blender/
+/photos/
+/reel/
+/story/
+/tools/
+/voice/raw/
+/voice/samples/
+/voice/*.mp4
+/voice/build.py
+# Songs need the owners' permission before they can be put online.
+/music/
+# Map working data: the site reads the finished copies in public/.
+/src/*.json
+/src/*.npy

@@ -1,0 +1,81 @@
+/* Panels borrow the school's painted signboards: cream plate, black lettering, brick red. */
+:root { --plate: #f1ece0; --ink: #1d1a18; --brick: #8a3427; --line: #cfc5b1; --quiet: #5d544a; --safe: env(safe-area-inset-bottom, 0px); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #cfc6b4; color: var(--ink); font: 500 16px/1.4 "Anek Bangla Variable", "Nirmala UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; outline: none; }
+#wait { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; justify-items: center; font: 400 24px "Tiro Bangla", serif; background: #cfc6b4; }
+#wait p { margin: 0; } #wait i { width: 220px; height: 6px; background: #b3a88f; } #wait b { display: block; height: 100%; width: 0; background: var(--brick); }
+body:not([data-mode=wait]) #wait { display: none; }
+
+button { font: inherit; color: var(--ink); background: var(--plate); border: 0; min-height: 44px; padding: 8px 15px; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+button:hover { background: #fffaf0; }
+button[aria-pressed=true], button.go { background: var(--brick); color: #fff; }
+button.go:hover { background: #a3402f; }
+button:focus-visible { outline: 3px solid #1c5f86; outline-offset: 2px; }
+
+#home, #title, #cap, #pen, #verdict, #stick, #top > *, #places, #times, #chapters { display: none; }
+[data-mode=home] #home { position: fixed; left: clamp(16px, 6vw, 88px); bottom: clamp(84px, 15vh, 150px); max-width: min(660px, calc(100vw - 32px)); padding: 24px 28px 26px; background: var(--plate); border: 3px solid var(--ink); outline: 3px solid var(--plate); display: block; }
+h1 { margin: 0; font: 400 clamp(42px, 8vw, 68px)/1.25 "Tiro Bangla", serif; }
+#home p { margin: 2px 0 20px; font-size: 18px; color: var(--quiet); }
+#home nav { display: flex; flex-wrap: wrap; gap: 10px; }
+#home button { border: 2px solid var(--ink); }
+
+#title { position: fixed; inset: 0; place-content: center; justify-items: center; text-align: center; color: #fff; text-shadow: 0 2px 22px rgba(40, 26, 14, .7); opacity: 0; }
+[data-mode=story] #title { display: grid; }
+#title b { font: 400 clamp(58px, 12vw, 128px)/1.2 "Tiro Bangla", serif; } #title span { font-size: clamp(20px, 2.6vw, 30px); }
+
+#cap { position: fixed; left: 50%; bottom: calc(118px + var(--safe)); transform: translateX(-50%); width: max-content; max-width: min(760px, calc(100vw - 28px)); padding: 9px 20px 10px; background: rgba(24, 20, 17, .82); color: #fdf8ec; font-size: clamp(19px, 2.3vw, 25px); line-height: 1.45; text-align: center; text-wrap: balance; }
+[data-mode=story] #cap.on { display: block; }
+#cap p { margin: 0; } #cap b { font-weight: 650; font-size: .76em; color: #f0b58d; } #cap b:empty { display: none; }
+
+.shoot #pen { display: block; }
+#pen p { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 28px); text-align: center; background: var(--plate); padding: 7px 16px; border: 2px solid var(--ink); }
+#hint { top: 70px; } #score { top: 142px; font-size: 19px; } #score:empty { display: none; }
+#meter { position: fixed; left: 50%; top: 119px; width: 260px; margin-left: -130px; height: 14px; border: 2px solid var(--ink); background: linear-gradient(90deg, #dcd2bd 0 45%, #7fa35a 45% 82%, #b8402f 82%); }
+#meter i { position: absolute; top: -7px; width: 5px; height: 24px; background: var(--ink); left: 0; }
+#ring { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink); pointer-events: none; }
+#verdict { position: fixed; top: 19%; width: 100%; margin: 0; text-align: center; font: 400 clamp(56px, 12vw, 120px)/1.2 "Tiro Bangla", serif; color: #fff; text-shadow: 0 3px 18px rgba(0, 0, 0, .65); pointer-events: none; }
+#verdict.on { display: block; }
+
+#top { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; justify-content: flex-end; pointer-events: none; }
+#top > * { pointer-events: auto; border: 2px solid var(--ink); }
+body:not([data-mode=wait]) #mute { display: block; }
+body:not([data-mode=wait]):not([data-mode=home]) #home1 { display: block; margin-right: auto; }
+[data-mode=walk] #names, [data-mode=free] #names, [data-mode=walk] #above, [data-mode=free] #above, [data-mode=free] #turn { display: block; }
+
+footer { position: fixed; inset: auto 0 0; padding: 0 12px calc(10px + var(--safe)); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+.bar { max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--line); gap: 1px; border: 2px solid var(--ink); pointer-events: auto; }
+.bar::-webkit-scrollbar { display: none; }
+.bar button { flex: none; } .bar button:focus-visible { outline-offset: -4px; }
+[data-mode=walk] #times, [data-mode=walk] #places, [data-mode=free] #times, [data-mode=free] #places, [data-mode=story] #chapters { display: flex; }
+.credit { margin: 0; font-size: 12px; background: rgba(241, 236, 224, .85); padding: 1px 8px; pointer-events: auto; } .credit a { color: inherit; }
+
+#labels { position: fixed; inset: 0; pointer-events: none; display: none; }
+[data-mode=walk] #labels.on, [data-mode=free] #labels.on { display: block; }
+#freeHint { display: none; position: fixed; left: 50%; top: 70px; transform: translateX(-50%); margin: 0; padding: 9px 16px; background: var(--plate); border: 2px solid var(--ink); font-size: 16px; text-align: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+[data-mode=free] #freeHint { display: block; } #freeHint.off { display: none !important; }
+[data-mode=free] #scene { cursor: grab; } [data-mode=free] #scene:active { cursor: grabbing; }
+#labels span { position: absolute; left: 0; top: 0; visibility: hidden; padding: 2px 9px; font-size: 14px; white-space: nowrap; background: var(--plate); border-left: 4px solid var(--brick); }
+#labels .other { background: rgba(43, 39, 36, .82); color: #f6f1e6; border-color: #8f877a; }
+#labels .guess { border-left-style: dashed; } #labels small { margin-left: 6px; font-size: 12px; color: var(--brick); }
+
+#stick { position: fixed; left: 26px; bottom: calc(150px + var(--safe)); width: 116px; height: 116px; border: 3px solid var(--plate); border-radius: 50%; background: rgba(29, 26, 24, .3); pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border-radius: 50%; background: var(--plate); }
+.touch[data-mode=walk]:not(.above) #stick { display: block; }
+
+@media (max-width: 640px) {
+  [data-mode=home] #home { left: 16px; right: 16px; bottom: 64px; max-width: none; padding: 18px 18px 20px; }
+  #home nav { display: grid; }
+  #top button { padding: 6px 10px; font-size: 14px; } [data-mode=free] #top button { padding: 6px 7px; font-size: 13px; } [data-mode=free] #top { gap: 4px; } #freeHint { top: 60px; }
+  footer { padding-inline: 0; } .bar { width: 100%; border-inline: 0; }
+}
+@media (max-height: 480px) { [data-mode=home] #home { bottom: 40px; padding: 12px 20px 16px; } h1 { font-size: 36px; } #cap { bottom: 78px; } #stick { bottom: 118px; } .credit { display: none; } [data-mode=home] .credit { display: block; } }
+/* While the reel is filmed only the story itself is on screen. */
+.film #top, .film footer, .film #hint, .film #meter, .film #ring { display: none !important; } .film #cap { bottom: 19%; font-size: 46px; max-width: 90vw; padding: 14px 30px 18px; } .film #title b { font-size: 172px; } .film #title span { font-size: 48px; } .film #verdict { font-size: 210px; }
+#title, #cap, #pen { pointer-events: none; }
+
+#home #toCredit { border: 0; padding: 0; margin: 12px 0 -14px; background: none; color: var(--quiet); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+#credit { width: min(560px, calc(100vw - 28px)); max-height: calc(100dvh - 40px); overflow: auto; padding: 22px 26px 24px; color: var(--ink); background: var(--plate); border: 3px solid var(--ink); }
+#credit::backdrop { background: rgba(24, 20, 17, .55); }
+#credit h2 { margin: 0 0 6px; font: 400 30px/1.3 "Tiro Bangla", serif; } #credit p { margin: 0 0 14px; }
+#credit dl { margin: 0 0 18px; } #credit dt { font-weight: 650; } #credit dd { margin: 0 0 10px; color: var(--quiet); } #credit a { color: var(--brick); }
