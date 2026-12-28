@@ -1,6 +1,7 @@
 // Everyone on the site: realistic skinned bodies (blender/people/cast.py) drawn as instances from one texture of bone matrices.
 // Walking, running, kicking and standing are captured movement; the other poses are set joint by joint and blended with it.
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dress } from './world.js';
 
 const D = Math.PI / 180;
@@ -51,7 +52,7 @@ function grips(man, joints) {
     const dot = (p, a) => (p[0] - w[0]) * a[0] + (p[1] - w[1]) * a[1] + (p[2] - w[2]) * a[2], len = Math.max(...L.map(p => dot(p, t))), d0 = len * .52, near = L.filter(p => Math.abs(dot(p, t) - d0) < .02), h0 = near.reduce((s, p) => s + dot(p, n), 0) / near.length, r = len * .17;
     return { b, w, t, l, n, d0, h0, r, own, c: [0, 1, 2].map(j => t[j] * d0 + n[j] * (h0 + r)) };
   });
-  for (const o of man.lod) {
+  for (const o of man.lod) if (o) {
     const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.aJ, Wt = g.attributes.aW, G = new Int16Array(P.count * 4), H = new Int8Array(P.count * 4);
     for (let i = 0; i < P.count; i++) for (const { b, w, t, l, n, d0, h0, r } of f) {
       let s = 0; for (let j = 0; j < 4; j++) if (J.getComponent(i, j) === b) s += Wt.getComponent(i, j); if (s < .5) continue; const p = [P.getX(i) * 2.048 - w[0], P.getY(i) * 2.048 - w[1], P.getZ(i) * 2.048 - w[2]], u = [N.getX(i), N.getY(i), N.getZ(i)], D3 = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
@@ -62,6 +63,9 @@ function grips(man, joints) {
   }
   return f;
 }
+
+// Under long trousers the leg is drawn thinner, so that no knee comes through the cloth when one sits.
+function under(k, g) { if (!/_(uniform|long)$/.test(k)) return; const P = g.attributes.position, N = g.attributes.normal, K = g.attributes.aK; for (let i = 0; i < P.count; i++) { const y = P.getY(i) * 2.048; if (K.getX(i) > .5 || y > .92 || y < .14 || Math.abs(P.getX(i) * 2.048) > .27) continue; P.setXYZ(i, P.getX(i) - N.getX(i) * .017, P.getY(i), P.getZ(i) - N.getZ(i) * .017); } }
 
 export class Crowd {
   constructor(cast, scene, max, camera) {
@@ -86,10 +90,13 @@ export class Crowd {
     mat.customProgramCacheKey = () => 'cast'; this.mat = mat;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); depth.onBeforeCompile = s => { vs(s); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = ( skinM() * vec4( handAt() * 2.048, 1. ) ).xyz;'); s.vertexShader = s.vertexShader.replace('varying vec4 vK; varying vec2 vU; varying float vY; varying vec3 vTop, vBot, vSkin, vHair, vShoe, vSock;', ''); };
     const T = { p: [Int16Array, 4, 1], nr: [Int8Array, 4, 1], u: [Uint16Array, 2, 1], j: [Uint8Array, 4, 0], w: [Uint8Array, 4, 1], k: [Uint8Array, 4, 0] }, NM = { p: 'position', nr: 'normal', u: 'uv', j: 'aJ', w: 'aW', k: 'aK' };
-    const build = m => { const g = new THREE.InstancedBufferGeometry(); for (const k in T) { const [A, n, norm] = T[k]; g.setAttribute(NM[k], new THREE.BufferAttribute(new A(buf, m[k][0], m[k][1]), n, !!norm)); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, m.i[0], m.i[1]), 1)); const r = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); r.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iRow', r); g.instanceCount = 0;
+    const build = (m, buf) => { const g = new THREE.InstancedBufferGeometry(), raw = ([o, l]) => new Uint8Array(buf, o, l); for (const k in T) { const [A, n, norm] = T[k], a = new A(m.n * n); MeshoptDecoder.decodeVertexBuffer(new Uint8Array(a.buffer), m.n, n * A.BYTES_PER_ELEMENT, raw(m[k])); if (k === 'p') for (let i = 0; i < a.length; i++) a[i] = Math.min(32767, a[i] * 8); else if (k === 'nr') for (let i = 0; i < a.length; i++) a[i] *= 5; else if (k === 'u') for (let i = 0; i < a.length; i++) a[i] = a[i] * 32 + 16; g.setAttribute(NM[k], new THREE.BufferAttribute(a, n, !!norm)); }
+      const ix = new Uint16Array(m.i[2]), wide = new Uint8Array(m.i[2] * 4); MeshoptDecoder.decodeIndexBuffer(wide, m.i[2], 4, raw(m.i)); ix.set(new Uint32Array(wide.buffer)); g.setIndex(new THREE.BufferAttribute(ix, 1)); const r = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); r.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iRow', r); g.instanceCount = 0;
       const o = new THREE.Mesh(g, mat); o.customDepthMaterial = depth; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; scene.add(o); this.list.push(o); return o; };
-    for (const [k, m] of Object.entries(meta.men)) { const J = m.joints.map(([x, y, z]) => [x, y - m.floor, z]), toe = m.toe.map(([x, y, z]) => [x, 0, z - .03]); const fr = grips(this.men[k] = { lod: m.lod.map(build) }, m.joints); this.men[k] = { ...this.men[k], fr, J, floor: m.floor, h: m.h, toe, leg: (J[10][1] - J[12][1]) / meta.leg }; }
-    this.bag = build(meta.bag);
+    for (const [k, m] of Object.entries(meta.men)) { const J = m.joints.map(([x, y, z]) => [x, y - m.floor, z]), toe = m.toe.map(([x, y, z]) => [x, 0, z - .03]); const fr = grips(this.men[k] = { lod: [1, 1, 2].map((l, i) => i === 1 ? null : build(m.lod[l], buf)) }, m.joints); this.men[k].lod.forEach(o => o && under(k, o.geometry)); this.men[k].lod[1] = this.men[k].lod[0]; this.men[k] = { ...this.men[k], fr, J, floor: m.floor, h: m.h, toe, leg: (J[10][1] - J[12][1]) / meta.leg }; }
+    this.bag = build(meta.bag, buf);
+    // The close-up shapes come in their own file, later: until then the middle ones stand in.
+    this.refine = async fine => { for (const [k, m] of Object.entries(meta.men)) { const L = build(m.lod[0], fine), M = this.men[k]; M.fr = grips({ lod: [L] }, m.joints); under(k, L.geometry); M.lod[0] = L; await new Promise(r => setTimeout(r)); } };
     for (const [k, c] of Object.entries(meta.clips)) this.clips[k] = { n: c.n, q: new Int16Array(buf, c.q[0], c.q[1]), o: c.o };
     // how the arms and legs hang when at ease: the mean of the standing clip, measured from the chest and the hips
     const I = this.clips.idle; this.ease = [...Array(NB)].map((_, b) => { let s = [0, 0, 0, 0]; for (let f = 0; f < I.n; f++) { const g = i => [0, 1, 2, 3].map(j => I.q[(f * NB + i) * 4 + j] / 32767), q = M(inv(g(b >= 6 && (b < 10 || (b > 13 && b < 18)) ? 3 : 0)), g(b)), e = s[0] * q[0] + s[1] * q[1] + s[2] * q[2] + s[3] * q[3] < 0 ? -1 : 1; s = s.map((v, j) => v + e * q[j]); } const l = Math.hypot(...s); return s.map(v => v / l); });
@@ -114,9 +121,21 @@ export class Crowd {
     return out;
   }
   // Where a joint of the figure drawn last is.
+  // Takes the right arm of the last one drawn away, where a real one is put in its place.
+  armless() { const st = this.data.length / this.max, o = (this.n - 1) * st, p = this.joint(15); for (const b of [15, 16, 17]) for (let r = 0; r < 3; r++) { const k = o + b * 12 + r * 4; this.data[k] = this.data[k + 1] = this.data[k + 2] = 0; this.data[k + 3] = p[r]; } }
   joint(i) { const { p, dy, sc, x, y, z, face, q } = this.last, v = turnV(M(Yq(-face * D), Z(-q.tilt)), [p[i][0], p[i][1] + dy, p[i][2]]); return [x + sc * v[0], y + sc * v[1], z + sc * v[2]]; }
   // Middle of the closed hand of the figure drawn last (0 left, 1 right): the point, then the ways a held stick, the fingers and the palm point.
   hold(k) { const { sc, face, q, m, hand } = this.last, w = m.fr[k], Q = M(Yq(-face * D), Z(-q.tilt), hand[k]), j = this.joint(k ? 17 : 9), c = turnV(Q, w.c); return { at: j.map((v, i) => v + sc * c[i]), l: turnV(Q, w.l), t: turnV(Q, w.t), n: turnV(Q, w.n) }; }
+  // Bends the right arm of a figure until its hand is at a point: aR of q is changed little by little, a few times a frame.
+  reach(who, q, x, y, z, face, to, tip = [0, 0, 0]) {
+    const at = () => { this.draw(who, q, x, y, z, face); return this.hold(1).at.map((v, i) => v + tip[i] - to[i]); }, A = q.aR, n = this.n; this.dry = true;
+    for (let r = 0; r < 4; r++) {
+      const e = at(), J = [0, 1, 2].map(j => { A[j] += .01; const d = at().map((v, i) => (v - e[i]) / .01); A[j] -= .01; return d; }), G = [0, 1, 2].map(a => [0, 1, 2].map(b => J[a][0] * J[b][0] + J[a][1] * J[b][1] + J[a][2] * J[b][2] + (a === b ? .0015 : 0))), h = J.map(v => -(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]));
+      const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]), D0 = det(G) || 1e-9;
+      for (let j = 0; j < 3; j++) A[j] += Math.max(-.35, Math.min(.35, det(G.map((row, i) => row.map((v, k) => k === j ? h[i] : v))) / D0)); A[0] = Math.max(-.4, Math.min(2.9, A[0])); A[1] = Math.max(-.9, Math.min(1.5, A[1])); A[2] = Math.max(.05, Math.min(2.4, A[2]));
+    }
+    const off = Math.hypot(...at()); this.dry = false; this.n = n; return off;
+  }
   // who: looks; q: pose; face: compass bearing in degrees.
   draw(who, q, x, y, z, face) {
     if (this.n >= this.max) return; const m = this.model(who), sc = (who.h ?? .95) * 1.694 / m.h, J = m.J, off = [0, 0, 0]; let R = this.R ??= [...Array(NB)].map(() => [0, 0, 0, 1]), wc = 0;
@@ -134,6 +153,7 @@ export class Crowd {
     let low = 9, dy = 0; for (const [f, t] of [[12, 0], [20, 1]]) { const a = J[f]; for (const [bx, bz] of [[a[0], a[2] + .06], [m.toe[t][0], m.toe[t][2]]]) low = Math.min(low, p[f][1] + turnV(R[f], [bx - a[0], -a[1], bz - a[2]])[1]); }
     const upright = own > .99 && !q.pitch && q.lift <= 0 && q.lift > -.3, still = wc > .5 && q.clips.every(c => c[2] < .01 || c[0] === 'idle' || c[0] === 'kick'); if (Math.abs(q.tilt) < .4 && (low < 0 || upright || still)) dy = -low; if (q.seat) dy = q.seat - p[0][1];
     this.last = { p, dy, sc, x, y, z, face, q, m, hand: [R[9].slice(), R[17].slice()] };
+    if (this.dry) return;
     // colours and matrices
     const row = this.n++, d = this.data; let o = row * W * 4; const root = M(Yq(-face * D), Z(-q.tilt)), fl = m.floor;
     for (let i = 0; i < NB; i++) {
@@ -147,10 +167,10 @@ export class Crowd {
 }
 
 export async function loadCast(low) {
-  const B = import.meta.env.BASE_URL + 'people/', pic = u => fetch(B + u).then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), S = low ? 512 : 1024;
+  const B = import.meta.env.BASE_URL + 'people/', pic = u => fetch(B + (low ? 'small/' : '') + u).then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), S = low ? 512 : 1024;
   const stack = async (names, srgb) => { const im = await Promise.all(names.map(pic)), c = new OffscreenCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(S * S * 4 * im.length); im.forEach((m, i) => { g.clearRect(0, 0, S, S); g.globalCompositeOperation = 'copy'; g.drawImage(m, 0, 0, S, S); d.set(g.getImageData(0, 0, S, S).data, i * S * S * 4); }); const t = new THREE.DataArrayTexture(d, S, S, im.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
-  const [meta, buf, skins, bumps] = await Promise.all([fetch(B + 'cast.json').then(r => r.json()), fetch(B + 'cast.bin').then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), stack([...Array(11)].map((_, i) => i + '.webp'), 1), stack([...Array(6)].map((_, i) => `n${i}.webp`), 0)]);
-  return { meta, buf, skins, bumps };
+  const open = u => fetch(u).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), [meta, buf, , skins, bumps] = await Promise.all([fetch(B + 'cast.json').then(r => r.json()), open(B + 'cast.bin'), MeshoptDecoder.ready, stack([...Array(11)].map((_, i) => i + '.webp'), 1), stack([...Array(6)].map((_, i) => `n${i}.webp`), 0)]);
+  return { meta, buf, skins, bumps, fine: () => open(B + 'fine.bin') };
 }
 
 // Walks or runs along pos(t) -> [x, z]; the pose follows from the speed.

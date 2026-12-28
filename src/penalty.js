@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GOAL, HALF, BAR, SPOT, SX, SZ, goalPt, SAMAD, KEEPER, kit } from './pitch.js';
 import { stand, ready, dive, kick, cheer, stride, blend, POSE, bearing } from './people.js';
 
-const EAST = bearing(SX, SZ, GOAL.x, GOAL.z), rnd = s => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
+const rnd = s => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
 export class Penalty {
   constructor() { this.aim = [1.6, 1.1]; this.shots = 0; this.goals = 0; this.reset(0); }
   reset(t) { this.phase = 'aim'; this.t0 = t; this.power = 0; this.held = -1; this.result = null; }
@@ -35,7 +35,7 @@ export class Penalty {
     return goalPt(ex + ex * .1 * s * 9, ey < BAR ? Math.max(.11, ey - 4.9 * s * s) : Math.max(.11, ey + 1.5 * s - 4.9 * s * s), -Math.min(9, s * 11));
   }
   draw(crowd, t, who = kit(SAMAD, true)) {
-    const [bx, , bz] = [SX, 0, SZ], u = t - this.t0, back = [bx - GOAL.n[0] * 3.1 - GOAL.r[0] * 1, bz - GOAL.n[1] * 3.1 - GOAL.r[1] * 1], plant = [bx - GOAL.n[0] * .38 - GOAL.r[0] * .22, bz - GOAL.n[1] * .38 - GOAL.r[1] * .22];
+    const EAST = bearing(SX, SZ, GOAL.x, GOAL.z), [bx, , bz] = [SX, 0, SZ], u = t - this.t0, back = [bx - GOAL.n[0] * 3.1 - GOAL.r[0] * 1, bz - GOAL.n[1] * 3.1 - GOAL.r[1] * 1], plant = [bx - GOAL.n[0] * .38 - GOAL.r[0] * .22, bz - GOAL.n[1] * .38 - GOAL.r[1] * .22];
     let q, x, z, f = EAST;
     if (this.phase === 'aim') { [x, z] = back; q = stand(t, .1); f = bearing(x, z, GOAL.x, GOAL.z); }
     else {
@@ -45,7 +45,7 @@ export class Penalty {
       if (over > .25) q = blend(q, this.result === 'goal' ? cheer(t, .2) : POSE({ aL: [2.5, .5, 2], aR: [2.5, .5, 2], nod: .5, lean: .15 }), Math.min(1, (over - .25) * 3));
     }
     crowd.draw(who, q, x, GOAL.y, z, f); this.kicker = [x, z];
-    const sway = this.phase === 'aim' ? Math.sin(t * 1.9) * .5 : 0, dk = this.phase === 'run' ? Math.max(0, Math.min(1, (u - .84) / Math.max(.42, this.fly * .92))) : 0, e = dk * (2 - dk), go = this.side * e * (.35 + Math.min(1.35, Math.abs(this.end?.[0] ?? 0) * .4)), high = this.end ? Math.min(.75, this.end[1] * .32) : 0;
+    const sway = this.phase === 'aim' ? Math.sin(t * 1.9) * .5 : 0, dk = this.phase === 'run' ? Math.max(0, Math.min(1, (u - .84) / Math.max(.42, this.fly * .92))) : 0, e = dk * (2 - dk), go = (this.side || 0) * e * (.35 + Math.min(1.35, Math.abs(this.end?.[0] ?? 0) * .4)), high = this.end ? Math.min(.75, this.end[1] * .32) : 0;
     const [kx, , kz] = goalPt(sway + go, 0, .35), after = this.phase === 'run' ? Math.max(0, u - .92 - this.fly) : 0;
     // He faces the kicker, so his left is the shooter's right.
     crowd.draw(KEEPER, this.side && dk ? blend(ready(t), dive(1, -this.side), e) : ready(t), kx, GOAL.y + (this.side ? Math.sin(Math.min(1, dk * .8 + after * 1.4) * Math.PI) * high + .1 * e : 0), kz, EAST + 180);

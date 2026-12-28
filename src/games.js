@@ -7,9 +7,9 @@ import { GOAL } from './pitch.js';
 const D = Math.PI / 180, AX = -10.4, cl = v => Math.min(1, Math.max(0, v)), mix = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k), rnd = s => { const x = Math.sin(s * 78.23 + 1.7) * 43758.5453; return x - Math.floor(x); };
 const TOP = ['#e9e9e4', '#c8483a', '#3f6fae', '#e9e9e4', '#d9a93a', '#4f8f6a', '#7a5aa0', '#e9e9e4', '#2f3b52', '#d98a4a'], LEG = ['#2f3644', '#e9e9e4', '#4a4238', '#39465c', '#22262c'];
 const player = i => ({ skin: SKIN[Math.floor(rnd(i) * 5)], h: .84 + rnd(i + .4) * .17, seed: rnd(i + .7), top: TOP[Math.floor(rnd(i + .2) * TOP.length)], bottom: LEG[Math.floor(rnd(i + .9) * 5)] });
-const bat = up => POSE({ aL: [mix(.75, 1.5, up), -.12, .5], aR: [mix(.62, 1.7, up), -.2, .6], lL: [.3, .1, .35], lR: [-.12, .12, .3], lean: .42 - .2 * up, nod: -.3, lift: -.05, twist: -.3 * up });
-const bowl = k => POSE({ aR: [mix(-1.2, 3.1, cl(k * 1.6)) - 2.2 * cl(k * 2 - 1), .1, .1], aL: [mix(2.2, -.5, k), .2, .3], lL: [.55, .03, .15], lR: [-.5, .03, .4], lean: .12 + .3 * k, lift: -.06 });
-const crouch = POSE({ aL: [.8, .1, .7], aR: [.8, .1, .7], lL: [1.35, .3, 2.1], lR: [1.35, .3, 2.1], lean: .5, nod: -.4, lift: -.32 });
+export const bat = up => POSE({ aL: [mix(.75, 1.5, up), -.12, .5], aR: [mix(.62, 1.7, up), -.2, .6], lL: [.3, .1, .35], lR: [-.12, .12, .3], lean: .42 - .2 * up, nod: -.3, lift: -.05, twist: -.3 * up });
+export const bowl = k => POSE({ aR: [mix(-1.2, 3.1, cl(k * 1.6)) - 2.2 * cl(k * 2 - 1), .1, .1], aL: [mix(2.2, -.5, k), .2, .3], lL: [.55, .03, .15], lR: [-.5, .03, .4], lean: .12 + .3 * k, lift: -.06 });
+export const crouch = POSE({ aL: [.8, .1, .7], aR: [.8, .1, .7], lL: [1.35, .3, 2.1], lR: [1.35, .3, 2.1], lean: .5, nod: -.4, lift: -.32 });
 
 export function buildGames(crowd, world, scene, go) {
   const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), dress(new THREE.MeshLambertMaterial()), 60), orb = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), dress(new THREE.MeshLambertMaterial()), 12), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
@@ -30,8 +30,8 @@ export function buildGames(crowd, world, scene, go) {
       // bowler runs in from the far end, lets go at 1.7 s and strolls back
       const by = r => { const T = r - Math.floor(r / P) * P; return W(-H + .4 - run * (T < 1.7 ? 1 - T / 1.7 : T < 2.6 ? 0 : cl((T - 2.6) / (P - 2.8))), .7); };
       if (T > 1.5 && T < 2.3) { const [x, z] = by(t); put(men[0], bowl((T - 1.5) / .8), x, z, eastward); } else go(men[0], by, t, stand(t, .3), eastward);
-      const [bx, bz] = W(H - 1.1, .35), up = T < 1.9 ? cl((T - 1.2) * 1.6) * .8 : T < 2.4 ? .8 - 1.2 * cl((T - 2.1) / .2) : 0; put(men[1], bat(Math.max(0, up)), bx, bz, eastward + 180 + 35);
-      { const [x, z] = W(H - 1.35, .02), sw = T > 2.1 && T < 2.7 ? -.9 : .25 + up * 1.2; cube(x, gy(x, z) + .5 + .3 * Math.max(0, up), z, .11, .82, .05, eastward + 90, sw, '#d9b77f'); }
+      const [bx, bz] = W(H - 1.1, .35), up = T < 1.9 ? cl((T - 1.2) * 1.6) * .8 : T < 2.4 ? .8 - 1.2 * cl((T - 2.1) / .2) : 0; put(men[1], { ...bat(Math.max(0, up)), grip: [1, 1] }, bx, bz, eastward + 180 + 35);
+      { const a = crowd.hold(0).at, b = crowd.hold(1).at, sw = T > 2.1 && T < 2.7 ? mix(1.8, -1.2, cl((T - 2.1) / .15)) : .15 + up * 2.1, at = d => [(a[0] + b[0]) / 2 + ca * Math.sin(sw) * d, (a[1] + b[1]) / 2 - Math.cos(sw) * d, (a[2] + b[2]) / 2 + sa * Math.sin(sw) * d]; cube(...at(.44), .108, .56, .045, eastward, sw, '#d9b77f'); cube(...at(.04), .032, .34, .032, eastward, sw, '#3a2a22'); }
       { const [x, z] = W(H + (two ? 4 : 2.6), 0); put(men[2], T > 1.4 && T < 2.6 ? crouch : stand(t, .8), x, z, eastward + 180); }
       if (two) { const [x, z] = W(-H + 1.2, -1.3); put(men[3], stand(t, .5), x, z, eastward); const [ux, uz] = W(-H - 1.6, -.5); put({ ...men[4], top: '#f0efe8', bottom: '#23262c', h: 1.04 }, stand(t, .1), ux, uz, eastward); }
       F.forEach((f, i) => go(men[5 + i], r => { const n = Math.floor(r / P), T = r - n * P, h = hit(n), k = h.k === i ? ease(cl((T - 2.4) / 1.9)) - ease(cl((T - 5) / (P - 5.1))) : 0; return W(mix(f[0], h.u, k), mix(f[1], h.w, k)); }, t, T > 1.3 && T < 2.6 ? ready(t + i) : stand(t, i * .17), (x, z) => bearing(x, z, bx, bz)));

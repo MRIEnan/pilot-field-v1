@@ -106,11 +106,23 @@ const skyMat = new THREE.ShaderMaterial({
 });
 
 const BASE = import.meta.env.BASE_URL;
+// The file holds every column of numbers as steps from the one before, low bytes first (tools/shrink.mjs); this lays the full buffer out again.
+async function unpack(raw, { size, pack }) {
+  const buf = new ArrayBuffer(size), all = new Uint8Array(buf); let o = 0, rest = performance.now();
+  for (const [at, n, st, type, q] of pack) {
+    if (!st) { all.set(raw.subarray(o, o + n), at); o += n; continue; }
+    const out = new [Uint8Array, Int16Array, Uint32Array, Float32Array][type](buf, at, n), m = n / st;
+    for (let c = 0; c < st; c++) { const b = raw[o++], a = o, a1 = o + m, a2 = a1 + m, a3 = a2 + m; let p = 0; for (let i = 0, j = c; i < m; i++, j += st) { const z = b === 0 ? 0 : b === 1 ? raw[a + i] : b === 2 ? raw[a + i] | raw[a1 + i] << 8 : b === 3 ? raw[a + i] | raw[a1 + i] << 8 | raw[a2 + i] << 16 : raw[a + i] | raw[a1 + i] << 8 | raw[a2 + i] << 16 | raw[a3 + i] << 24; p += (z >>> 1) ^ -(z & 1); out[j] = q === 1 ? p : p / q; } o += b * m; }
+    if (performance.now() - rest > 40) { await new Promise(r => setTimeout(r)); rest = performance.now(); }
+  }
+  return buf;
+}
+
 export async function loadWorld(renderer, scene, low, progress) {
-  const meta = await (await fetch(BASE + 'campus.json')).json(), res = await fetch(BASE + 'campus.dat'); let got = 0;
-  const total = +res.headers.get('content-length') || 6.3e6, rd = res.body.getReader();
+  const [meta, res] = await Promise.all([fetch(BASE + 'campus.json').then(r => r.json()), fetch(BASE + 'campus.dat')]); let got = 0;
+  const total = meta.zip, rd = res.body.getReader();
   const src = new ReadableStream({ async pull(c) { const { done, value } = await rd.read(); if (done) return c.close(); got += value.length; progress?.(Math.min(1, got / total)); c.enqueue(value); } });
-  const buf = await new Response(src.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const buf = await unpack(new Uint8Array(await new Response(src.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), meta);
   const F = ([o, n]) => new Float32Array(buf, o, n), I16 = ([o, n]) => new Int16Array(buf, o, n), U8 = ([o, n]) => new Uint8Array(buf, o, n), U32 = ([o, n]) => new Uint32Array(buf, o, n), I8 = ([o, n]) => new Int8Array(buf, o, n);
   const loader = new THREE.TextureLoader(), maps = {}, waits = [], aniso = low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const map = t => maps[t] ??= (() => { let done; waits.push(new Promise(r => done = r)); const m = loader.load(`${BASE}tex/${t}.webp`, done, undefined, done); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = aniso; return m; })();
@@ -167,6 +179,7 @@ export async function loadWorld(renderer, scene, low, progress) {
     get mood() { return mood; },
     ground(x, z) { const k = at(x, z); return k < 0 ? .1 : Math.max(hts[k] / 100 + .007, .02); },
     blocked(x, z) {
+      { const u = x - 54.1, v = z + 53.4, a = .9865 * u - .1638 * v, o = .1638 * u + .9865 * v; if (a < -10.5 && a > -19.6 && o > 3.6 && o < 4.5 - .3 * (a + 10.5) && o < 6.3) return true; } // the wedge between the red wall and the planters, a dead end
       if (x < -95.9 + .205 * z || Math.hypot(x - 12, z) > 136 || (x > 95 && z < 9 - .19 * Math.max(0, x - 105) && z > -56 - .15 * (x - 96))) return true;               // ponds and the edge of the walk
       for (const [a, b] of [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]]) { const k = at(x + a, z + b); if (k < 0 || bits[k >> 3] >> (k & 7) & 1) return true; } return false;
     },
@@ -177,8 +190,8 @@ export async function loadWorld(renderer, scene, low, progress) {
       U.hazeC.value.setRGB(...hc).multiplyScalar(k); U.hazeA.value.set(start, depth, most, left); U.hazeH.value = height; U.night.value = id === 'night' ? 1 : id === 'dusk' ? .35 : 0; renderer.toneMappingExposure = 2 ** m.exposure;
     },
     // Shadows cover a circle round what is being looked at; the grid step stops them crawling.
-    focus(x, z, r) {
-      const c = sun.shadow.camera, st = 2 * r / sun.shadow.mapSize.x * 8; x = Math.round(x / st) * st; z = Math.round(z / st) * st; sun.target.position.set(x, 0, z); sun.position.copy(dir).multiplyScalar(260).add(sun.target.position);
+    focus(x, z, r, y = 0) {
+      const c = sun.shadow.camera, st = 2 * r / sun.shadow.mapSize.x * 8; x = Math.round(x / st) * st; z = Math.round(z / st) * st; sun.target.position.set(x, y, z); sun.position.copy(dir).multiplyScalar(260).add(sun.target.position);
       if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 20; c.far = 460; c.updateProjectionMatrix(); sun.shadow.normalBias = r / 900; }
     },
     lampsNear(p) { if (!U.night.value) return; LAMPS.slice().sort((a, b) => a.distanceToSquared(p) - b.distanceToSquared(p)).slice(0, 6).forEach((l, i) => U.lamps.value[i].copy(l)); },

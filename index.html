@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের মাঠে সামাদের একটা দিন: 3D গল্প।">
-<title>পাইলটের মাঠ</title>
-<meta property="og:title" content="পাইলটের মাঠ">
+<title>পাইলট মাঠ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%238a3427'/%3E%3Cpath d='M6 24V11h20v13M6 15h20M11 15v9M16 15v9M21 15v9' stroke='%23f1ece0' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<meta property="og:title" content="পাইলট মাঠ">
 <meta property="og:description" content="ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের মাঠে সামাদের একটা দিন: 3D গল্প।">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pilot-field-v1.vercel.app/">
@@ -15,27 +16,24 @@
 <div id="wait" role="status"><p>মাঠ তৈরি হচ্ছে</p><i><b></b></i></div>
 <div id="labels"></div>
 
-<main id="home">
-  <h1>পাইলটের মাঠ</h1>
-  <p>ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ে সামাদের একটা দিন</p>
-  <nav><button class="go" id="toStory" type="button">গল্প শুরু করুন</button><button id="toWalk" type="button">নিজে হেঁটে দেখুন</button><button id="toFree" type="button">এলাকা ঘুরে দেখুন</button><button id="toPen" type="button">Penalty মারুন</button></nav>
-  <button id="toCredit" type="button">Map © OpenStreetMap, credit দেখুন</button>
-</main>
+<nav id="nav" aria-label="প্রধান মেনু"></nav>
+<div id="ui"></div>
+<p id="toast" role="status"></p>
 
 <dialog id="credit" aria-labelledby="creditTitle">
   <h2 id="creditTitle">যা দিয়ে বানানো</h2>
   <p>এটা একটা ব্যক্তিগত গল্প, স্কুলের official site নয়। চরিত্র আর সংলাপ কাল্পনিক।</p>
   <dl>
-    <dt>Map</dt><dd>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL licence। দূরের কিছু বাড়ি আর গাছ আন্দাজে বসানো।</dd>
+    <dt>Map</dt><dd>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL licence</dd>
     <dt>কণ্ঠ</dt><dd><a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a> (elevenlabs.io) দিয়ে বানানো AI কণ্ঠ</dd>
-    <dt>মানুষ</dt><dd>শরীর ও কাপড় <a href="http://www.makehumancommunity.org" target="_blank" rel="noopener">MakeHuman</a> (CC0)। নড়াচড়ার data <a href="http://mocap.cs.cmu.edu" target="_blank" rel="noopener">mocap.cs.cmu.edu</a> থেকে, NSF EIA-0196217-এর অর্থায়নে তৈরি।</dd>
-    <dt>দেয়াল, মাটি</dt><dd><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)</dd>
-    <dt>Software ও font</dt><dd>Blender, three.js (MIT), Anek Bangla ও Tiro Bangla (OFL)</dd>
+    <dt>মানুষ</dt><dd>শরীর ও কাপড় <a href="http://www.makehumancommunity.org" target="_blank" rel="noopener">MakeHuman</a> (CC0)</dd>
+    <dt>গান</dt><dd>জাতীয় সংগীত “আমার সোনার বাংলা”, “আমার ক্লান্ত বিকেল” আর Arbovirus-এর “School”</dd>
   </dl>
+  <p class="by"><a href="https://www.mindarct.com/" target="_blank" rel="noopener"><img src="/src/img/mindarct-logo.png" width="160" height="51" alt="MindArct"></a><span>© 2026 MindArct. All rights reserved.</span><a href="/licences.txt" target="_blank">Open source licence</a></p>
   <form method="dialog"><button class="go">বন্ধ করুন</button></form>
 </dialog>
 
-<div id="title" aria-hidden="true"><b>পাইলটের মাঠ</b><span>সামাদের একটা দিন</span></div>
+<div id="title" aria-hidden="true"><b>পাইলট মাঠ</b><span>সামাদের একটা দিন</span></div>
 <div id="cap" aria-live="polite"><b></b><p></p></div>
 
 <div id="pen"><p id="hint"></p><div id="meter"><i></i></div><p id="score"></p><div id="ring"></div></div>
@@ -44,13 +42,6 @@
 <p id="freeHint"></p>
 <div id="stick" aria-hidden="true"><i></i></div>
 
-<div id="top"><button id="home1" type="button">শুরুর পাতা</button><button id="names" type="button" aria-pressed="true">ভবনের নাম</button><button id="turn" type="button" aria-pressed="false">ঘোরান</button><button id="above" type="button" aria-pressed="false">উপর থেকে</button><button id="mute" type="button" aria-pressed="false">শব্দ বন্ধ</button></div>
-
-<footer>
-  <div class="bar" id="places" role="group" aria-label="জায়গা"></div>
-  <div class="bar" id="times" role="group" aria-label="সময়"></div>
-  <div class="bar" id="chapters" role="group" aria-label="দৃশ্য"><button id="pause" type="button">থামান</button></div>
-</footer>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/main.js" onerror="document.getElementById('wait').innerHTML='<p>মাঠটা আনা গেল না। Internet দেখে আবার চেষ্টা করুন।</p><button onclick=&quot;location.reload()&quot;>আবার চেষ্টা</button>'"></script>
 </body>
 </html>

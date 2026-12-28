@@ -77,18 +77,18 @@ export async function buildLife(world, crowd, scene, low) {
   return {
     cars, folk, runs,
     hide() { for (const o of all) o.count = 0, o.visible = false; },
-    // hush: a lane kept clear for the story's own rickshaw, which also keeps passers-by out of its pictures near the gate
+    // hush: the lanes past the school gate are kept clear for the story's own rickshaw, which also keeps passers-by out of its pictures near the gate
     draw(t, eye, cam, hush = -1) {
       cam.getWorldDirection(ahead); const out = (x, z, y = 0) => { const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.hypot(dx, dy, dz); return d > 760 ? -1 : d > 25 && (dx * ahead.x + dy * ahead.y + dz * ahead.z) / d < .25 ? -1 : d; };
       const night = world.mood === 'night' || world.mood === 'dusk'; let L = 0;
       for (const c of cars) {
-        if (c.lane === hush) continue; const { r } = c, s = ((c.s + t * c.v) % r.L), [qx, qz] = r.at(s), away = out(qx, qz); if (away < 0) continue; const kind = c.kind === 'rickshaw' && away > 90 ? 'rick2' : c.kind, n = fleet[kind][0].count++, e = FRONT[kind] || 1, [x, z] = r.at(s), [x1, z1] = r.at(Math.min(r.L, s + 2)), [x0, z0] = r.at(Math.max(0, s - 2)), f = Math.atan2(x1 - x0, -(z1 - z0)), y = road(x, z), [a, b] = fleet[kind]; place(a, n, x, y, z, f); if (kind !== 'rickshaw' && kind !== 'rick2') a.setColorAt(n, C.set(c.col)); if (b) place(b, n, x, y, z, f); const sz = SIZE[c.kind]; place(patch, L, x + .25, y + .02, z - .25, f, v2.set(sz * 2.1, 1, (FRONT[c.kind] || 1.2) * 2.1));
+        const { r } = c; if (hush >= 0 && (r.gate ??= nears(r))) continue; const s = ((c.s + t * c.v) % r.L), [qx, qz] = r.at(s), away = out(qx, qz); if (away < 0) continue; const kind = c.kind === 'rickshaw' && away > 90 ? 'rick2' : c.kind, n = fleet[kind][0].count++, e = FRONT[kind] || 1, [x, z] = r.at(s), [x1, z1] = r.at(Math.min(r.L, s + 2)), [x0, z0] = r.at(Math.max(0, s - 2)), f = Math.atan2(x1 - x0, -(z1 - z0)), y = road(x, z), [a, b] = fleet[kind]; place(a, n, x, y, z, f); if (kind !== 'rickshaw' && kind !== 'rick2') a.setColorAt(n, C.set(c.col)); if (b) place(b, n, x, y, z, f); const sz = SIZE[c.kind]; place(patch, L, x + .25, y + .02, z - .25, f, v2.set(sz * 2.1, 1, (FRONT[c.kind] || 1.2) * 2.1));
         if (night) for (const g of [1, -1]) { place(lamps, L * 2 + (g < 0), x + Math.sin(f) * e * g, y + (kind === 'bus' || kind === 'truck' ? .8 : .62), z - Math.cos(f) * e * g, f, v2.set(SIZE[c.kind] * 1.3, 1, 1)); } L++;
       }
       for (const kind in fleet) { const n = fleet[kind][0].count; for (const o of fleet[kind]) { o.count = n; o.visible = n > 0; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } } patch.count = night ? 0 : L; patch.visible = patch.count > 0; patch.instanceMatrix.needsUpdate = true; lamps.count = night ? L * 2 : 0; lamps.visible = night; lamps.instanceMatrix.needsUpdate = true;
-      let n = 0, near = 0; const cap = low ? 24 : 70, show = world.mood === 'night' ? .35 : 1;
+      let n = 0, near = 0; const gap = cam.userData.roomy ? 3.2 : 1.8, cap = low ? 24 : 70, show = world.mood === 'night' ? .35 : 1;
       folk.forEach((w, i) => {
-        if (rnd(i + .77) > show) return; const { r } = w, two = r.L * 2, u = ((w.s + (w.still ? 0 : t * w.v)) % two + two) % two, d = u < r.L ? u : two - u, h = (u < r.L ? 1 : -1), [x0, z0] = r.at(Math.max(0, d - .5)), [x1, z1] = r.at(Math.min(r.L, d + .5)), l = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / l, uz = (z1 - z0) / l, x = (x0 + x1) / 2 - uz * w.off, z = (z0 + z1) / 2 + ux * w.off; if (out(x, z) < 0 || (hush >= 0 && Math.hypot(x + 52, z + 25) < 9)) return; const y = Math.max(.14, Math.min(1.2, world.ground(x, z))), f = w.still ? w.who.seed * 6.28 : Math.atan2(ux * h, -uz * h), ph = (t * w.v + w.s) / .68 * Math.PI;
+        if (rnd(i + .77) > show) return; const { r } = w, two = r.L * 2, u = ((w.s + (w.still ? 0 : t * w.v)) % two + two) % two, d = u < r.L ? u : two - u, h = (u < r.L ? 1 : -1), [x0, z0] = r.at(Math.max(0, d - .5)), [x1, z1] = r.at(Math.min(r.L, d + .5)), l = Math.hypot(x1 - x0, z1 - z0) || 1, ux = (x1 - x0) / l, uz = (z1 - z0) / l, px = (x0 + x1) / 2 - uz * w.off, pz = (z0 + z1) / 2 + ux * w.off, off = Math.hypot(px - eye.x, pz - eye.z) || 1, wide = eye.y < 3 && off < gap * 2 ? (gap + off / 2) / off : 1, x = eye.x + (px - eye.x) * wide, z = eye.z + (pz - eye.z) * wide; if (out(x, z) < 0 || (hush >= 0 && Math.hypot(x + 52, z + 25) < 9)) return; const y = Math.max(.14, Math.min(1.2, world.ground(x, z))), f = w.still ? w.who.seed * 6.28 : Math.atan2(ux * h, -uz * h), ph = (t * w.v + w.s) / .68 * Math.PI;
         if (near < cap && Math.hypot(x - eye.x, y - eye.y, z - eye.z) < (low ? 60 : 95)) { near++; crowd.draw(w.who, w.still ? talk(t, w.who.seed * 9) : stride(ph), x, y, z, f * 180 / Math.PI); return; }
         const k = w.who.h, S = v2.set(k, k, k); place(body, n, x, y, z, f, S); body.setColorAt(n, C.set(w.who.top)); place(rest, n, x, y, z, f, S); const sw = w.still ? 0 : .42 * Math.sin(ph);
         for (const g of [1, -1]) { m.compose(v.set(x + Math.cos(f) * .1 * g, y + .87 * k, z + Math.sin(f) * .1 * g), q.setFromAxisAngle(Y, -f).multiply(q2.setFromAxisAngle(X, sw * g)), S); leg.setMatrixAt(n * 2 + (g < 0), m); leg.setColorAt(n * 2 + (g < 0), C.set(w.who.bottom)); } n++;
@@ -98,3 +98,5 @@ export async function buildLife(world, crowd, scene, low) {
   };
 }
 const v2 = new THREE.Vector3();
+// Does this lane pass the school gate?
+const nears = r => { for (let s = 0; s < r.L; s += 3) { const [x, z] = r.at(s); if (Math.hypot(x + 55, z + 25) < 11) return true; } return false; };
