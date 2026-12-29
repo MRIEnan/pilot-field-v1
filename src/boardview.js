@@ -22,9 +22,9 @@ export class BoardView {
   leave() { if (!this.on) return; this.shut(); this.bound(false); this.on = false; this.board.hide(); }
   mood(m) { this.board.mood(m); const L = [[-8, 5, 7], [8, 5, 7], [0, 6, 9], [-4, 4, 4], [4, 4, 4], [0, 5, -6]]; U.lamps.value = L.map(out); }
   design(k) { this.shut(); this.mine = false; this.kind = k; this.board.show(k); }
-  fill(year, people) { this.shut(); this.all = people.slice().sort((a, b) => by.compare(a.name, b.name)); this.year = year; this.turn(0); }
-  turn(p) { this.shut(); if (this.seen) this.mine = false; this.seen = true; /* the first names may come while one is already turning the board */ this.page = p; this.board.fill({ year: this.year, total: this.all.length, list: this.all.slice(p * MOST, (p + 1) * MOST) }); this.find(''); }
-  redraw() { this.board.paint({ year: this.year, total: this.all.length, list: this.all.slice(this.page * MOST, (this.page + 1) * MOST) }); }
+  fill(year, people, school) { this.shut(); this.school = school; this.all = people.slice().sort((a, b) => by.compare(a.name, b.name)); this.year = year; this.turn(0); }
+  turn(p) { this.shut(); if (this.seen) this.mine = false; this.seen = true; /* the first names may come while one is already turning the board */ this.page = p; this.board.fill({ school: this.school, year: this.year, total: this.all.length, list: this.all.slice(p * MOST, (p + 1) * MOST) }); this.find(''); }
+  redraw() { this.board.paint({ school: this.school, year: this.year, total: this.all.length, list: this.all.slice(this.page * MOST, (this.page + 1) * MOST) }); }
   find(q) { q = q.trim().toLowerCase(); const hit = q ? this.all.filter(p => p.name.toLowerCase().includes(q)) : [], L = this.list; this.board.find(q ? new Set(L.map((p, i) => i).filter(i => hit.includes(L[i]))) : null); return hit; }
   go(p, t, d = 1.6) { this.fly = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p, t, k: 0, d: this.still ? .01 : d }; }
   // The whole building in the picture, whatever its size. A phone held upright stops before the next roof; there the arrows go along the wall.

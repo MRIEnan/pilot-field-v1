@@ -1,0 +1,9 @@
+// The four places where football was played, from the user's own marks on the map (story/PROGRESS.md). o: middle, a: the way team 0 attacks (0 = east, 90 = south), L, B: half length and width, G, H: half the goal and its height.
+export const PLACES = {
+  east: { name: 'মাঠের পূব পাশ', o: [54.2, 7], a: -8, L: 16.6, B: 8.3, G: .95, H: 1.1, n: 5, keeper: false, goal: 'bar', kit: true, mood: 'noon', bed: { birds: .3, crickets: .08 }, adda: [[44.5, 19.2, 20], [46, 19.6, 350]], bags: [48.6, 18.4], line: 'ছুটির পরে ছোট বারে পাঁচজন করে। ব্যাগ আর জুতা পড়ে থাকত ডান পাশের বাড়ির কোণে, আড্ডাও ওখানেই।' },
+  old: { name: 'পুরাতন ভবনের সামনে', o: [9.6, -26.2], a: -7.4, L: 11, B: 6.2, G: .8, H: .9, n: 3, keeper: false, goal: 'brick', mood: 'noon', bed: { birds: .3 }, adda: [[2, -34.4, 170], [3.3, -34.3, 185]], bags: [16.5, -34.6], wall: true, line: 'মাঝেমধ্যে টিফিনে, লাল ভবনের সামনের এই ফালিতে। দুই ইটের বার, তিনজন করে।' },
+  west: { name: 'মাঠের পশ্চিম পাশ', o: [-15.4, 1.2], a: -99, L: 26.5, B: 10, G: 2.1, H: 1.95, n: 7, keeper: true, goal: 'pole', kit: false, mood: 'morning', bed: { birds: .4 }, adda: [], bags: [-2.5, 20], line: 'সকালে ক্লাসের আগে আর বিকেলে, লম্বালম্বি মাঠে সাতজন করে। গ্যালারিতে বসে কেউ না কেউ দেখত।' },
+  college: { name: 'কলেজ মাঠ', o: [210.5, 20.2], a: 0, L: 17, B: 10, G: 2, H: 1.95, n: 6, keeper: true, goal: 'pole', kit: true, mood: 'noon', bed: { birds: .35 }, adda: [[190, 4.4, 100], [191.6, 3.2, 200]], bags: [196.5, 8], line: 'সবচেয়ে বেশি খেলা হতো এখানে। কখনো সোজা, কখনো কোনাকুনি, বকুলতলার পাশেই।', cam: [9.6, 9.6] },
+};
+const D = Math.PI / 180;
+export const frame = p => { const a = p.a * D, c = Math.cos(a), s = Math.sin(a), [x, z] = p.o; return { W: (u, w) => [x + u * c - w * s, z + u * s + w * c], U: (X, Z) => [(X - x) * c + (Z - z) * s, -(X - x) * s + (Z - z) * c] }; };

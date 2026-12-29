@@ -1,12 +1,13 @@
 // Everything on the screen that is not the 3D picture: five tabs, full pages, sheets and the few buttons over the running scene.
 // A screen is { tab, full, html(), on } ; pressing [data-to] goes to a screen, [data-do] calls an action of the app.
+import { pub } from '../pub.js';
 import { MOODS } from '../world.js';
 export const BN = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const ICON = { story: 'M5 4h9a4 4 0 0 1 4 4v12H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10', walk: 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5', games: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8l4 3-1.5 4.5h-5L8 11zM12 3v5M20.5 10 16 11M17.5 19l-3-3.5M6.5 19l3-3.5M3.5 10 8 11', board: 'M3 5h18v11H3zM7 16v4M17 16v4M8 9h.01M12 9h.01M16 9h.01M7 12.5h2M11 12.5h2M15 12.5h2', more: 'M4 7h16M4 12h16M4 17h16' };
 const TABS = [['story', 'গল্প', 'scenes'], ['walk', 'ঘুরুন', 'walk'], ['games', 'খেলা', 'games'], ['board', 'পাইলটিয়ান', 'alumni'], ['more', 'আরও', 'more']];
 export const btn = (text, to, cls = '', more = '') => `<button type="button" ${to ? `data-to="${to}"` : ''} class="${cls}" ${more}>${text}</button>`, act = (text, name, cls = '', more = '') => btn(text, '', cls, `data-do="${name}" ${more}`);
 export const flip = (text, name, on) => act(text, name, '', `aria-pressed="${!!on}"`);
-export const pic = n => `background-image:url(${import.meta.env.BASE_URL}ui/${n}.webp)`;
+export const pic = n => `background-image:url(${pub(`ui/${n}.webp`)})`;
 // Sound and song as two pictures; the words come on hover, and crossed out in red means off.
 const TOOL = { mute: ['শব্দ', '<path d="M3 9v6h4l5 4.5v-15L7 9z" fill="currentColor"/>', '<path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/>'], songs: ['গান', '<path d="M9 17.5V5l10-2v12.5"/><ellipse cx="6.4" cy="17.6" rx="2.9" ry="2.3" fill="currentColor"/><ellipse cx="16.4" cy="15.6" rx="2.9" ry="2.3" fill="currentColor"/>', ''] };
 const tool = (k, on) => { const [n, a, w] = TOOL[k]; return act(`<svg viewBox="0 0 24 24" aria-hidden="true">${a}${on ? w : '<path class="cut" d="M3 3l18 18"/><path d="M3 3l18 18"/>'}</svg><span class="tip">${n} ${on ? 'চালু আছে' : 'বন্ধ আছে'}<small>চাপলে ${on ? 'বন্ধ' : 'চালু'} হবে</small></span>`, k, `tool ${on ? '' : 'off'}`, `aria-label="${n} ${on ? 'বন্ধ' : 'চালু'} করুন"`); };

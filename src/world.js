@@ -1,4 +1,5 @@
 // The campus: loads what blender/export_web.py wrote and lights it. Metres: x east, y up, z south.
+import { pub } from './pub.js';
 import * as THREE from 'three';
 import { rickshaw } from './rickshaw.js';
 
@@ -77,7 +78,7 @@ export function dress(mat, { srgb = false, sway = 0, panes = false, soft = false
       .replace('        if ( night > 0. )', `        { vec3 ev = vW - cameraPosition; float dist = length( ev ); ev /= dist; float e = .12 + dist * .004, h0 = wave( vW.xz ), k = .16 / ( 1. + dist * .012 ); vec3 wn = normalize( vec3( ( h0 - wave( vW.xz + vec2( e, 0. ) ) ) / e * k, 1., ( h0 - wave( vW.xz + vec2( 0., e ) ) ) / e * k ) );
           vec3 rd = reflect( ev, wn ); rd.y = abs( rd.y ); vec3 o = vW - vec3( -165., 1.6, 23. ), q = rd; if ( dot( o.xz, o.xz ) < 32000. ) { float b = dot( o, rd ), c = dot( o, o ) - 150. * 150.; q = o + rd * ( - b + sqrt( max( b * b - c, 0. ) ) ); }
           float fr = .03 + .97 * pow( 1. - max( dot( - ev, wn ), 0. ), 5. ); vec3 deep = outgoingLight * mix( .5, .8, wn2( vW.xz * .03 ) );
-          outgoingLight = mix( deep, textureLod( env, q * vec3( -1., 1., 1. ), 1. ).rgb * .92, clamp( fr * 1.12, 0., 1. ) ) + sunC * pow( max( dot( reflect( ev, wn ), sunD ), 0. ), 420. ) * 2.5; }
+          outgoingLight = mix( deep, textureLod( env, q * vec3( -1., 1., 1. ), 1. ).rgb * .92, clamp( fr * 1.12, 0., 1. ) ) + sunC * pow( max( dot( reflect( ev, wn ), sunD ), 0. ), 420. ) * 2.5 / ( 1. + dist * .012 ); }
         if ( night > 0. )`);
     if (soft) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal; float faceDirection = 1.;');
   };
@@ -88,7 +89,7 @@ export function dress(mat, { srgb = false, sway = 0, panes = false, soft = false
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, depthTest: false,
   uniforms: { zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, dir: { value: new THREE.Vector3() }, size: { value: 1 }, k: { value: 1 }, cloud: { value: .5 }, time: U.time },
-  vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1. ); gl_Position = p; }',
+  vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1. ); p.z = 0.; gl_Position = p; }',
   fragmentShader: `varying vec3 d; uniform vec3 zen, hor, glow, dir; uniform float size, k, cloud, time;
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
@@ -105,7 +106,8 @@ const skyMat = new THREE.ShaderMaterial({
       #include <colorspace_fragment> }`,
 });
 
-const BASE = import.meta.env.BASE_URL;
+// Pictures a phone takes at half size.
+const SMALL = new Set('detail w_old w_brick w_conc w_plaster townground field moss stain leaves leaves2 s_campus fenimap old roofs jali'.split(' ')), tex = (t, low) => pub(`tex/${low && SMALL.has(t) ? 'small/' : ''}${t}.webp`);
 // The file holds every column of numbers as steps from the one before, low bytes first (tools/shrink.mjs); this lays the full buffer out again.
 async function unpack(raw, { size, pack }) {
   const buf = new ArrayBuffer(size), all = new Uint8Array(buf); let o = 0, rest = performance.now();
@@ -119,14 +121,21 @@ async function unpack(raw, { size, pack }) {
 }
 
 export async function loadWorld(renderer, scene, low, progress) {
-  const [meta, res] = await Promise.all([fetch(BASE + 'campus.json').then(r => r.json()), fetch(BASE + 'campus.dat')]); let got = 0;
+  const dat = fetch(pub('campus.dat')); dat.catch(() => {}); const meta = await fetch(pub('campus.json')).then(r => r.json());
+  let hang = Promise.resolve(), fed = 0;   // the name boards go to the graphics card a few at a time
+  const blank = document.createElement('canvas'), late = []; blank.width = blank.height = 4; { const g = blank.getContext('2d'); g.fillStyle = '#cfcabd'; g.fillRect(0, 0, 4, 4); }
+  const loader = new THREE.TextureLoader(), maps = {}, waits = [], aniso = low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const map = t => maps[t] ??= (() => { let done; waits.push(new Promise(r => done = r)); const later = t.startsWith('s_') || t === 'fenimap', m = later ? new THREE.Texture(blank) : loader.load(tex(t, low), done, undefined, done);
+    if (later) { done(); m.needsUpdate = true; late.push(() => { const got = new THREE.ImageLoader().loadAsync(tex(t, low)).then(async im => { await im.decode?.().catch(() => {}); return im; }); got.catch(() => {}); hang = hang.then(() => got).then(im => { m.dispose(); m.image = im; m.needsUpdate = true; renderer.initTexture(m); if (performance.now() - fed > 10) return new Promise(r => setTimeout(r, 12)).then(() => { fed = performance.now(); }); }).catch(() => {}); }); }   // shop signs and name boards come after the first picture
+    m.wrapS = m.wrapT = THREE.RepeatWrapping; m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = aniso; return m; })();
+  waits.push(fetch(tex('detail', low)).then(q => q.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => { const n = im.width, c = new OffscreenCanvas(n, im.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, n, im.height).data.buffer), n, n, im.height / n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; U.detail.value = t; }));
+  // The pictures are asked for beside the big file, not after it.
+  for (const g of meta.groups) { const wall = !g.ground && WALL[g.tex]; if (wall) map(wall[0]); else if (g.tex && !(g.ground && ['old', 'plaster', 'r_conc', 'tin'].includes(g.tex))) map(g.tex); } for (const L of Object.values(meta.kinds)) for (const p of L) if (p.tex) map(p.tex);
+  const res = await dat; let got = 0;
   const total = meta.zip, rd = res.body.getReader();
   const src = new ReadableStream({ async pull(c) { const { done, value } = await rd.read(); if (done) return c.close(); got += value.length; progress?.(Math.min(1, got / total)); c.enqueue(value); } });
   const buf = await unpack(new Uint8Array(await new Response(src.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), meta);
   const F = ([o, n]) => new Float32Array(buf, o, n), I16 = ([o, n]) => new Int16Array(buf, o, n), U8 = ([o, n]) => new Uint8Array(buf, o, n), U32 = ([o, n]) => new Uint32Array(buf, o, n), I8 = ([o, n]) => new Int8Array(buf, o, n);
-  const loader = new THREE.TextureLoader(), maps = {}, waits = [], aniso = low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const map = t => maps[t] ??= (() => { let done; waits.push(new Promise(r => done = r)); const m = loader.load(`${BASE}tex/${t}.webp`, done, undefined, done); m.wrapS = m.wrapT = THREE.RepeatWrapping; m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = aniso; return m; })();
-  waits.push(fetch(BASE + 'tex/detail.webp').then(q => q.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(im => { const n = 512, c = new OffscreenCanvas(n, im.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const t = new THREE.DataArrayTexture(new Uint8Array(g.getImageData(0, 0, n, im.height).data.buffer), n, n, im.height / n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; U.detail.value = t; }));
   const root = new THREE.Group(), shade = [], pools = []; scene.add(root);
   for (const g of meta.groups) {
     const geo = new THREE.BufferGeometry(), near = g.where === 'near'; let ix = U32(g.idx);
@@ -168,27 +177,40 @@ export async function loadWorld(renderer, scene, low, progress) {
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 40, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
   const sun = new THREE.DirectionalLight('#fff', 4), hemi = new THREE.HemisphereLight('#fff', '#888', 1); sun.castShadow = true; sun.shadow.mapSize.setScalar(low ? 1536 : 3072); sun.shadow.bias = -.0005; sun.shadow.normalBias = .05; sun.shadow.radius = 2; scene.add(sun, sun.target, hemi);
-  const cube = new THREE.WebGLCubeRenderTarget(low ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(.5, 1500, cube); eye.position.set(-165, 1.6, 23); scene.add(eye); U.env.value = cube.texture;
-  const dir = new THREE.Vector3(); let mood = '', stale = true;
+  const cube = new THREE.WebGLCubeRenderTarget(low ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(.5, 1500, cube); eye.position.set(-165, 1.6, 23); scene.add(eye); const flat = c => { const q = new THREE.CubeTexture([...Array(6)].map(() => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1); t.needsUpdate = true; return t; })); q.needsUpdate = true; return q; }, day = flat([176, 190, 200, 255]), dark = flat([3, 4, 8, 255]), plain = () => U.night.value > .9 ? dark : day; U.env.value = day; let clear = false;
+  const dir = new THREE.Vector3(); let mood = '', stale = true, turn = 6, full = false; const whole = new URLSearchParams(location.search).has('film');
+  let trunks = null; const ponds = meta.ponds.map(q => { const X = q.filter((_, i) => i % 2 === 0), Z = q.filter((_, i) => i % 2); return { q, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
   const { cell, n: N, mid } = meta.walk, bits = U8(meta.walk.bits), hts = U8(meta.height);
   const at = (x, z) => { const i = Math.floor((x - mid[0]) / cell + N / 2), j = Math.floor((z - mid[1]) / cell + N / 2); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
-  const world = {
+  const kits = {}, world = {
     props, root, sun, hemi, low,
+    // The same paints and trees, for what is built in the page (town.js).
+    paint(t, { ground = false } = {}) { const wall = !ground && WALL[t]; return dress(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, map: wall ? map(wall[0]) : t ? map(t) : null }), { srgb: true, panes: PANES.has(t) && 1, lay: LAY[t] ?? (ground ? t ? LAY.townground : [3, 2.4, 1, .9] : null), wall: wall ? wall[1] : 0, ground }); },
+    waterPaint: () => dress(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { srgb: true, water: true }), leafPaint: () => dress(new THREE.MeshLambertMaterial({ vertexColors: true }), { srgb: true, soft: 1, lay: [5, 1.3, 1, 0] }),
+    treeKit(k) { return kits[k] ??= (meta.kinds[k] || []).map(p => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(F(p.pos), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(F(p.uv), 2)); geo.setAttribute('normal', new THREE.BufferAttribute(I8(p.nrm).slice(), 3, true)); geo.setAttribute('color', new THREE.BufferAttribute(U8(p.col), 4, true)); if (p.idx) geo.setIndex(new THREE.BufferAttribute(U32(p.idx), 1)); return [geo, dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: p.tex ? map(p.tex) : null, alphaTest: p.tex ? .42 : 0 }), { srgb: true, soft: p.tex ? 2 : 1, lay: p.tex ? null : [8, .9, 1, 0] })]; }); },
     // What the ponds and window panes mirror: the town and sky seen from the middle of the dighi, taken again when the light changes.
-    mirror(cam) { if (stale) { stale = false; const was = scene.children.filter(o => o !== root && o !== sky && o !== eye && !o.isLight && o.visible); for (const o of [...was, ...pools]) o.visible = false; U.env.value = null; const sh = renderer.shadowMap.enabled; eye.updateMatrixWorld(); eye.update(renderer, scene); U.env.value = cube.texture; for (const o of [...was, ...pools]) o.visible = true; } grass.userData.at.value.copy(cam.position); grass.visible = cam.position.y < 14 && Math.hypot(cam.position.x - 17, cam.position.z - 4) < 95; },
+    maps, fetchLate() { late.splice(0).forEach(f => f()); late.push = f => { f(); return 0; }; },
+    // The reflection needs shaders of its own: they are prepared beside the running picture, and until then the water shows plain sky.
+    async prepareMirror(learn) { const all = []; for (const o of [root, sky]) o.traverse(q => { if (q.material && !pools.includes(q)) all.push(q); }); for (let i = 0; i < all.length; i += learn ? 6 : 1e9) { const few = all.slice(i, learn ? i + 6 : undefined), was = renderer.getRenderTarget(); renderer.setRenderTarget(cube, 0); const p = renderer.compileAsync({ traverse: f => few.forEach(f), traverseVisible() {} }, eye.children[0], scene); renderer.setRenderTarget(was); await p; } await learn?.(); clear = true; },
+    mirror(cam) { if (stale && clear) { if (turn === 6) turn = 0; const was = scene.children.filter(o => o !== root && o !== sky && o !== eye && !o.isLight && o.visible); for (const o of [...was, ...pools]) o.visible = false; U.env.value = plain(); const sh = renderer.shadowMap.enabled; eye.updateMatrixWorld(); if (eye.coordinateSystem !== renderer.coordinateSystem) { eye.coordinateSystem = renderer.coordinateSystem; eye.updateCoordinateSystem(); }
+      // One side a frame, so that no frame is long; all six at once where every frame is filmed.
+      const back = renderer.getRenderTarget(), auto = cube.texture.mipmapsAutoUpdate; do { cube.texture.mipmapsAutoUpdate = turn === 5; renderer.setRenderTarget(cube, turn); renderer.render(scene, eye.children[turn]); } while (++turn < 6 && whole); cube.texture.mipmapsAutoUpdate = auto; renderer.setRenderTarget(back); if (turn === 6) { stale = false; full = true; } U.env.value = full ? cube.texture : plain(); for (const o of [...was, ...pools]) o.visible = true; } grass.userData.at.value.copy(cam.position); grass.visible = cam.position.y < 14 && Math.hypot(cam.position.x - 17, cam.position.z - 4) < 95; },
     get mood() { return mood; },
+    // Tree trunks, for whoever roams freely.
+    trunk(x, z) { if (!trunks) { trunks = new Map(); for (const [k, L] of Object.entries(meta.trees)) for (let i = 0; i < L.length; i += 6) if (Math.hypot(L[i] - 12, L[i + 2]) < 305) { const r = (/palm|slim|banana/.test(k) ? .17 : .3) * L[i + 4], id = Math.floor(L[i] / 4) + ',' + Math.floor(L[i + 2] / 4); trunks.get(id)?.push([L[i], L[i + 2], r]) ?? trunks.set(id, [[L[i], L[i + 2], r]]); } } const a = Math.floor(x / 4), b = Math.floor(z / 4); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of trunks.get((a + i) + ',' + (b + j)) ?? []) if (Math.hypot(x - t[0], z - t[1]) < t[2] + .24) return true; return false; },
+    // How far inside a pond a place is, in metres; 0 on dry land.
+    wet(x, z) { for (const p of ponds) { if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue; let ins = false, d = 1e9; for (let i = 0, j = p.q.length - 2; i < p.q.length; j = i, i += 2) { const ax = p.q[j], az = p.q[j + 1], bx = p.q[i], bz = p.q[i + 1]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) ins = !ins; const u = bx - ax, v = bz - az, k = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1))); d = Math.min(d, Math.hypot(x - ax - u * k, z - az - v * k)); } if (ins) return d; } return 0; },
     ground(x, z) { const k = at(x, z); return k < 0 ? .1 : Math.max(hts[k] / 100 + .007, .02); },
     blocked(x, z) {
       { const u = x - 54.1, v = z + 53.4, a = .9865 * u - .1638 * v, o = .1638 * u + .9865 * v; if (a < -10.5 && a > -19.6 && o > 3.6 && o < 4.5 - .3 * (a + 10.5) && o < 6.3) return true; } // the wedge between the red wall and the planters, a dead end
       { const u = x - 43, v = z + 71; if (Math.abs(.9985 * u - .0572 * v) < 3.75 && Math.abs(.0572 * u + .9985 * v) < 5.25) return true; }           // the yellow shed with arches behind the school
-      if (x < -95.9 + .205 * z || Math.hypot(x - 12, z) > 136 || (x > 95 && z < 9 - .19 * Math.max(0, x - 105) && z > -56 - .15 * (x - 96))) return true;               // ponds and the edge of the walk
       for (const [a, b] of [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]]) { const k = at(x + a, z + b); if (k < 0 || bits[k >> 3] >> (k & 7) & 1) return true; } return false;
     },
-    setMood(id) { if (mood !== id) stale = true; mood = id; const m = MOODS[id], [az, el, c, p] = m.sun, a = az * Math.PI / 180, e = el * Math.PI / 180, [zen, hor, glow, size, k] = m.sky, u = skyMat.uniforms, [hc, start, depth, most, left, height] = m.haze;
+    setMood(id) { if (mood !== id) { stale = true; turn = 6; } mood = id; const m = MOODS[id], [az, el, c, p] = m.sun, a = az * Math.PI / 180, e = el * Math.PI / 180, [zen, hor, glow, size, k] = m.sky, u = skyMat.uniforms, [hc, start, depth, most, left, height] = m.haze;
       dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); sun.color.setRGB(...c); sun.intensity = p * 1.15; U.sunD.value.copy(dir); U.sunC.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
       u.zen.value.setRGB(...zen); u.hor.value.setRGB(...hor); u.glow.value.setRGB(...glow); u.size.value = size; u.k.value = k; u.dir.value.copy(dir); u.cloud.value = id === 'night' ? .15 : id === 'morning' ? .35 : .7;
       hemi.color.setRGB(...zen).lerp(new THREE.Color(...hor), .45).multiplyScalar(k); hemi.intensity = m.fill * 1.25; hemi.groundColor.setRGB(...hor).multiply(new THREE.Color(.46, .42, .3)).multiplyScalar(k);
-      U.hazeC.value.setRGB(...hc).multiplyScalar(k); U.hazeA.value.set(start, depth, most, left); U.hazeH.value = height; U.night.value = id === 'night' ? 1 : id === 'dusk' ? .35 : 0; renderer.toneMappingExposure = 2 ** m.exposure;
+      U.hazeC.value.setRGB(...hc).multiplyScalar(k); U.hazeA.value.set(start, depth, most, left); U.hazeH.value = height; U.night.value = id === 'night' ? 1 : id === 'dusk' ? .35 : 0; if (!full) U.env.value = plain(); renderer.toneMappingExposure = 2 ** m.exposure;
     },
     // Shadows cover a circle round what is being looked at; the grid step stops them crawling.
     focus(x, z, r, y = 0) {

@@ -2,10 +2,13 @@ import '@fontsource/tiro-bangla';
 import '@fontsource-variable/anek-bangla';
 import './style.css';
 import * as THREE from 'three';
+import { buildCycle, buildRings, ride, swim } from './ride.js';
 import { tread, enter, back, roof, dim, inv, furnish, theLong } from './inside.js';
 import { buildNana } from './nana.js';
 import { buildGames } from './games.js';
-import { buildLife } from './life.js';
+import { buildLife, askLife } from './life.js';
+import { buildTrain } from './train.js';
+import { buildTown } from './town.js'; import { buildCampuses } from './campus.js'; import { CAMPUSES } from './campuses.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadWorld, MOODS, U } from './world.js'; import { VIEWS, between } from './cinema.js';
 import { Crowd, loadCast, stand, stride, blend, mover } from './people.js';
@@ -16,7 +19,7 @@ import { buildTape } from './tape.js';
 import { Penalty, penaltyCam, pointerToGoal } from './penalty.js';
 import { GOAL, GOALS, goalPt, useGoal } from './pitch.js';
 import { Sound } from './sound.js';
-import { LABELS } from './places.js';
+import { LABELS, TOWN } from './places.js';
 import { buildUi, BN } from './ui/ui.js';
 import { addScreens } from './ui/screens.js';
 import { addGames } from './ui/games.js';
@@ -24,33 +27,34 @@ import { addAlumni } from './ui/alumni.js';
 import { net } from './net.js';
 import { buildPlays } from './plays/host.js';
 import { watchLink } from './plays/live.js';
+import { pitchAt, markPitches } from './pitches.js';
 
 const $ = s => document.querySelector(s), Q = new URLSearchParams(location.search), film = Q.has('film'), touch = matchMedia('(pointer: coarse)').matches, light = (() => { try { return localStorage.light === 'on'; } catch { return false; } })(), low = !film && (light || Q.has('low') || touch || (navigator.deviceMemory || 8) < 4);
 const body = document.body, canvas = $('#scene');
 body.classList.toggle('touch', touch); body.classList.toggle('film', film);
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: !Q.has('norev'), preserveDrawingBuffer: film }); }
-catch { $('#wait').textContent = 'এই browser-এ 3D চলছে না। Chrome, Edge বা Safari-র নতুন version দিয়ে খুলুন।'; throw new Error('no WebGL'); }
-renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .12, 3200), look = new THREE.Vector3(), controls = new OrbitControls(camera, canvas); Object.assign(controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 320, maxPolarAngle: 1.5 });
+catch { window.__main = 1; window.__sorry('এই browser-এ 3D চলছে না। Chrome, Edge বা Safari-র নতুন version দিয়ে খুলুন।', true); throw new Error('no WebGL'); }
+renderer.debug.checkShaderErrors = import.meta.env.DEV; renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .12, 7000), look = new THREE.Vector3(), controls = new OrbitControls(camera, canvas); Object.assign(controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 320, maxPolarAngle: 1.5 });
 let ratio = Math.min(devicePixelRatio, low ? 1.4 : 1.6); if (film) ratio = +(Q.get('ratio') || 1);
 let blunt = 0; // the picture is made coarser just before the next drawing, as it empties the canvas
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-let world, story, crowd, people, games, life, nana;
-const sorry = () => { $('#wait').innerHTML = '<p>মাঠটা আনা গেল না। Internet দেখে আবার চেষ্টা করুন।</p><button type="button" onclick="location.reload()">আবার চেষ্টা</button>'; };
-{ let seen = -1, still = 0, k0 = 0; const MB = 1e6, all = low ? 7.6 : 8.2, look = setInterval(() => {
-    const done = performance.getEntriesByType('resource').reduce((s, e) => s + (e.encodedBodySize || 0), 0) / MB, n = Math.min(all, done + k0 * 2.2); $('#wait b').style.width = Math.min(100, n / all * 100) + '%'; if (n === seen) { if (++still > 200) { stop(); fail(new Error('stalled')); } } else still = 0; seen = n; }, 500), stop = () => clearInterval(look); let fail; const stalled = new Promise((_, no) => { fail = no; });
-  const fonts = Promise.race([Promise.allSettled([document.fonts.load('40px "Tiro Bangla"', 'ফেনী'), document.fonts.load('16px "Anek Bangla Variable"', 'মাঠ')]), new Promise(r => setTimeout(r, 12000))]);
+let world, story, crowd, people, games, life, nana, train, town, campus;
+window.__main = 1; const sorry = () => window.__sorry();
+{ let seen = -1, still = 0, k0 = 0; const MB = 1e6, all = low ? 5.9 : 7.9, look = setInterval(() => {
+    const done = performance.getEntriesByType('resource').reduce((s, e) => s + (e.encodedBodySize || 0), 0) / MB, n = Math.min(all, done + k0 * 2.2); { const bar = $('#wait b'); if (bar) bar.style.width = Math.min(100, n / all * 100) + '%'; } if (n === seen) { if (++still === 50) window.__slow(); if (still > 200) { stop(); fail(new Error('stalled')); } } else still = 0; seen = n; }, 500), stop = () => clearInterval(look); let fail; const stalled = new Promise((_, no) => { fail = no; });
+  const street = askLife(); street.catch(() => {}); const fonts = Promise.race([Promise.allSettled([document.fonts.load('40px "Tiro Bangla"', 'ফেনী'), document.fonts.load('16px "Anek Bangla Variable"', 'মাঠ')]), new Promise(r => setTimeout(r, 12000))]);
   try {
     [world, people] = await Promise.race([stalled, Promise.all([loadWorld(renderer, scene, low, k => { k0 = k < 1 ? k : 0; }), loadCast(low), fonts])]);
-    crowd = new Crowd(people, scene, 256, camera); story = buildStory(world, crowd, scene); games = buildGames(crowd, world, scene, story.go); nana = buildNana(world, crowd, scene); life = await Promise.race([stalled, buildLife(world, crowd, scene, low)]);
+    crowd = new Crowd(people, scene, 256, camera); town = buildTown(world, scene); campus = buildCampuses(world, scene); story = buildStory(world, crowd, scene); games = buildGames(crowd, world, scene, story.go); nana = buildNana(world, crowd, scene); life = await Promise.race([stalled, buildLife(world, crowd, scene, low, street)]); life.train = train = buildTrain(world, crowd, scene, low);
   } catch (e) { sorry(); throw e; } finally { stop(); } }
 
 // ---- sound: starts with the first press, as browsers require
 let sound, built = false, muted = false; const spoken = Object.fromEntries(Object.entries(import.meta.glob('/voice/lines/*.mp3', { eager: true, query: '?url', import: 'default' })).map(([k, u]) => [+k.match(/(\d+)\.mp3/)[1], u])), begun = new Set();
-function wake() { if (film) return; if (!sound) { sound = new Sound(new AudioContext({ sampleRate: 44100 })); sound.out.gain.value = muted ? 0 : 1; sound.build(['ting', 'kick', 'net', 'whistle', 'chalk', 'birds', 'street', 'tune', 'cheer', 'post', 'bells', 'fan', 'crickets', 'ping', 'steps', 'runs', 'ride']).then(() => { built = true; if (bedNow) sound.bed(bedNow); }); } if (!paused) sound.ctx.resume(); }
+function wake() { if (film) return; if (!sound) { sound = new Sound(new AudioContext({ sampleRate: 44100 })); sound.out.gain.value = muted ? 0 : 1; sound.build(['ting', 'kick', 'net', 'whistle', 'chalk', 'birds', 'street', 'tune', 'cheer', 'post', 'bells', 'fan', 'crickets', 'ping', 'steps', 'runs', 'ride', 'horn', 'rails']).then(() => { built = true; if (bedNow) sound.bed(bedNow); }); } if (!paused) sound.ctx.resume(); }
 // Voices come scene by scene, one scene ahead; the close-up people when someone first goes in.
 const asked = new Set(), voices = c => { if (sound) for (const s of [story.scenes[c], story.scenes[c + 1]]) for (const shot of s?.shots || []) for (const [, id] of shot.say || []) if (!asked.has(id) && spoken[id]) { asked.add(id); sound.load({ [id]: fetch(spoken[id]).then(r => r.arrayBuffer()).catch(() => { asked.delete(id); return new ArrayBuffer(0); }) }); } };
 let finer = null; const closer = () => finer ??= people.fine().then(b => crowd.refine(b)).catch(() => { finer = null; });
@@ -84,7 +88,7 @@ function setPick(id) { pick = id; if (mode === 'story') return; if (mode === 'ho
 function setMode(m) {
   if (m !== 'story') tape.stop();
   if (m !== 'board') board?.leave(); if (m !== 'game') plays?.leave();
-  if (m !== 'home') closer(); mode = body.dataset.mode = m; camera.userData.roomy = m === 'story'; body.classList.remove('shoot', 'above'); sound?.quiet(); $('#cap').classList.remove('on'); $('#verdict').classList.remove('on'); $('#title').style.opacity = 0; controls.enabled = false; if (m !== 'story') music(m === 'free' || m === 'walk' ? 'school' : null); world.sun.shadow.needsUpdate = true; story.reset(); pen = null; series = false; useGoal('east'); canvas.focus({ preventScroll: true });
+  if (me.ride && m !== 'walk') { me.ride = null; me.v = 0; } if (cycle) cycle.g.visible = m === 'walk' && cycle.g.visible; rings.step(9); if (m !== 'home') closer(); mode = body.dataset.mode = m; camera.userData.roomy = m === 'story'; body.classList.remove('shoot', 'above'); sound?.quiet(); $('#cap').classList.remove('on'); $('#verdict').classList.remove('on'); $('#title').style.opacity = 0; controls.enabled = false; if (m !== 'story') music(m === 'free' || m === 'walk' ? 'school' : null); world.sun.shadow.needsUpdate = true; story.reset(); pen = null; series = false; useGoal('east'); canvas.focus({ preventScroll: true });
 }
 const fovFor = f => { const a = camera.aspect, want = 1.6; if (a >= want) return f; const h = Math.tan(f * Math.PI / 360), k = a < 1 ? .62 + .38 * a : 1; return Math.min(78, Math.atan(h * Math.min(1.75, (want / a) ** .62 * k)) * 360 / Math.PI); };
 // The picture sits a little high so the captions below cover ground, not people.
@@ -136,26 +140,48 @@ function shootFrame() {
 }
 
 // ---- walking
-const me = { x: -38, z: -24, f: 100, yaw: 100, pitch: .12, v: 0, ph: 0 }, keys = new Set(), joy = { x: 0, y: 0, id: -1 }; let zoom = 1; me.eyes = (() => { try { return localStorage.eyes === 'own'; } catch { return false; } })(); const who = { ...SAMAD };
+const me = { x: -38, z: -24, f: 100, yaw: 100, pitch: .12, v: 0, ph: 0, swim: 0, sw: 0, in: false, ride: null }, keys = new Set(), joy = { x: 0, y: 0, id: -1 }; let zoom = 1; me.eyes = (() => { try { return localStorage.eyes === 'own'; } catch { return false; } })(); const who = { ...SAMAD };
 // Walking with one's own eyes or seen from behind; the choice is kept for the next visit.
 function setEyes(own) { me.eyes = own; me.pitch = Math.max(own ? -1.1 : -.35, me.pitch); cam.r = undefined; try { localStorage.eyes = own ? 'own' : 'behind'; } catch {} }
+if (import.meta.env.DEV) window.__walk = { me, camera, renderer, scene, world: () => world, get cycle() { return cycle; }, get mode() { return mode; }, get train() { return train; }, get town() { return town; }, get life() { return life; }, get campus() { return campus; }, controls, flyTo: (...a) => flyTo(...a) };
 function startWalk() { wake(); setMode('walk'); setTime(pick ?? 'morning'); }
 let lum = 1; function setTime(id) { timeNow = id; world.setMood(id); lum = renderer.toneMappingExposure; bed(BEDS[id]); if (mode === 'free') { U.hazeA.value.z *= .3; const b = BEDS[id]; bed(songsOn ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * .4])) : { ...b, tune: .2 }); } }
 function walk(dt) {
   let ix = joy.x, iy = joy.y; if (keys.has('w') || keys.has('arrowup')) iy += 1; if (keys.has('s') || keys.has('arrowdown')) iy -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1;
-  const l = Math.min(1, Math.hypot(ix, iy)), fast = keys.has('shift') || Math.hypot(joy.x, joy.y) > .93, want = body.classList.contains('above') ? 0 : l * (fast ? 5.4 : 2.1); me.v += (want - me.v) * Math.min(1, dt * 8);
+  const l = Math.min(1, Math.hypot(ix, iy)), fast = keys.has('shift') || Math.hypot(joy.x, joy.y) > .93; if (me.ride) return cycling(dt, l > .05 ? Math.atan2(ix, iy) / Math.PI * 180 : null, iy, l, fast); const wet = me.p ? 0 : world.wet(me.x, me.z), afloat = wet > .7, want = l * (afloat || me.swim > .5 ? (fast ? 1.9 : 1.15) : fast ? 5.4 : 2.1);
+  if (afloat && !me.in) { me.in = true; play('splash', .6); hintWalk(); } else if (me.in && wet < .3) { me.in = false; hintWalk(); } me.swim += ((me.in ? 1 : 0) - me.swim) * Math.min(1, dt * 5); me.sw += dt * (2.2 + me.v * 2.2); if (me.swim > .3) rings.drop(me.x, me.y, me.z, clock, me.v > .3 ? .42 : 1.1); rings.step(dt); me.v += (want - me.v) * Math.min(1, dt * 8);
   if (l > .05 && want) { const f = me.yaw + Math.atan2(ix, iy) * 180 / Math.PI; let d = ((f - me.f + 540) % 360) - 180; me.f += d * Math.min(1, dt * 9); }
-  { const a = me.f * Math.PI / 180, k = me.v > .03 ? me.v * dt : 0; if (me.p === undefined) me.p = null; if (!tread(me, world, Math.sin(a) * k, -Math.cos(a) * k, dt)) me.v *= .5; const [ia, io] = inv(me.x, me.z); if (ia > -14 && ia < 40 && io > -14 && io < 16) furnish(scene, world.low); const l = theLong(); if (l && me.p) l.turn(clock); const w = dim(me.p); me.lit = (me.lit ?? w) + (w - (me.lit ?? w)) * Math.min(1, dt * 3); if (world.mood !== 'night') renderer.toneMappingExposure = lum * (1 + .95 * me.lit); }
+  { const a = me.f * Math.PI / 180, k = me.v > .03 ? me.v * dt : 0; if (me.p === undefined) me.p = null; if (!tread(me, roam, Math.sin(a) * k, -Math.cos(a) * k, dt)) me.v *= .5; const [ia, io] = inv(me.x, me.z); if (ia > -14 && ia < 40 && io > -14 && io < 16) furnish(scene, world.low); const l = theLong(); if (l && me.p) l.turn(clock); const w = dim(me.p); me.lit = (me.lit ?? w) + (w - (me.lit ?? w)) * Math.min(1, dt * 3); if (world.mood !== 'night') renderer.toneMappingExposure = lum * (1 + .95 * me.lit); }
+  const here = me.ride || me.p || me.in ? null : pitchAt(me.x, me.z); if (here !== me.pitch0) { me.pitch0 = here; hintWalk(); }
   const run = Math.max(0, Math.min(1, (me.v - 1.9) / 1)); me.ph += me.v * dt / (.61 + .45 * run + .12 * Math.max(0, me.v - 3)) * Math.PI;
-  if (!me.eyes && !(me.p && cam.r < .85) || body.classList.contains('above')) { const go = Math.min(1, me.v / .7); crowd.draw(story.S, go < 1 ? blend(stand(clock, .1), stride(me.ph, run), go) : stride(me.ph, run), me.x, me.y, me.z, me.f); }
+  if (me.swim > .02) { if (!me.eyes) swim(crowd, story.S, me, clock, me.swim); } else if (!me.eyes && !(cam.r < (me.p ? .85 : .65))) { const go = Math.min(1, me.v / .7); crowd.draw(story.S, go < 1 ? blend(stand(clock, .1), stride(me.ph, run), go) : stride(me.ph, run), me.x, me.y, me.z, me.f); }
   if (world.mood !== 'night') games.draw(clock);
-  if (body.classList.contains('above')) { controls.update(); return; }
-  const a = me.yaw * Math.PI / 180, portrait = camera.aspect < 1, D = (portrait ? 4.2 : 3.5) * zoom, tx = me.x + Math.cos(a) * (portrait ? 0 : .45), tz = me.z + Math.sin(a) * (portrait ? 0 : .45), ty = me.y + 1.5; let r = D;
-  if (me.eyes) { const y = me.y + 1.46 + Math.abs(Math.sin(me.ph)) * .028 * Math.min(1, me.v / 3), c = Math.cos(me.pitch); return shootCam([me.x, y, me.z, me.x + Math.sin(a) * c, y - Math.sin(me.pitch), me.z - Math.cos(a) * c, 66]); }
-  if (me.p) { r = back(me, -Math.sin(a), Math.cos(a), Math.min(D, 2.7)); if (me.p.o > -2.3 && me.p.lv) r = Math.min(r, 2.7); } else for (let d = .5; d <= D; d += .25) if (world.blocked(tx - Math.sin(a) * d * Math.cos(me.pitch), tz + Math.cos(a) * d * Math.cos(me.pitch)) && ty + Math.sin(me.pitch) * d < 3.2) { r = Math.max(.7, d - .3); break; }
-  cam.r = (cam.r ?? r) + (r - (cam.r ?? r)) * Math.min(1, dt * (r < cam.r ? 14 : 4)); shootCam([tx - Math.sin(a) * cam.r * Math.cos(me.pitch), Math.max(me.y + .3, ty + Math.sin(me.pitch) * cam.r), tz + Math.cos(a) * cam.r * Math.cos(me.pitch), tx, ty, tz, me.p ? 62 : 50]); if (me.p && camera.position.y > roof(me)) { camera.position.y = roof(me); camera.lookAt(look); }
+  follow(dt);
 }
-const cam = {};
+function follow(dt) {
+  const a = (me.yaw + (me.side || 0)) * Math.PI / 180, portrait = camera.aspect < 1, D = (portrait ? 4.2 : 3.5) * zoom, side = portrait || train.hit(me.x + Math.cos(a) * .45, me.z + Math.sin(a) * .45) ? 0 : .45, tx = me.x + Math.cos(a) * side, tz = me.z + Math.sin(a) * side, ty = me.y + 1.5 - .85 * me.swim + (me.ride ? .1 : 0); let r = me.ride ? D * 1.25 : D;
+  if (me.eyes) { const y = me.y + 1.46 - 1.12 * me.swim + (me.ride ? .14 : 0) + (me.ride ? 0 : 1) * Math.abs(Math.sin(me.ph)) * .028 * Math.min(1, me.v / 3), c = Math.cos(me.pitch); return shootCam([me.x, y, me.z, me.x + Math.sin(a) * c, y - Math.sin(me.pitch), me.z - Math.cos(a) * c, 66]); }
+  if (me.p) { r = back(me, -Math.sin(a), Math.cos(a), Math.min(D, 2.7)); if (me.p.o > -2.3 && me.p.lv) r = Math.min(r, 2.7); } else for (let d = .5; d <= r; d += .25) if (world.blocked(tx - Math.sin(a) * d * Math.cos(me.pitch), tz + Math.cos(a) * d * Math.cos(me.pitch)) && ty + Math.sin(me.pitch) * d < 3.2) { r = Math.max(.7, d - .3); break; }
+  // Beside a train there may be no room behind the walker: then one looks through their eyes, never from inside a coach.
+  if (!me.p) for (let d = .1; d <= Math.max(r, cam.r ?? 0); d += .1) if (train.hit(tx - Math.sin(a) * d * Math.cos(me.pitch), tz + Math.cos(a) * d * Math.cos(me.pitch))) { r = Math.max(.1, Math.min(r, d - .15)); cam.r = Math.min(cam.r ?? r, r); break; }
+  cam.r = (cam.r ?? r) + (r - (cam.r ?? r)) * Math.min(1, dt * (r < cam.r ? 14 : 4)); shootCam([tx - Math.sin(a) * cam.r * Math.cos(me.pitch), Math.max(me.y + .3, ty + Math.sin(me.pitch) * cam.r), tz + Math.cos(a) * cam.r * Math.cos(me.pitch), tx, ty, tz, me.p ? 62 : 50]); { const h = train.roof(camera.position.x, camera.position.z); if (camera.position.y > h) { camera.position.y = h; camera.lookAt(look); } } if (me.p && camera.position.y > roof(me)) { camera.position.y = roof(me); camera.lookAt(look); }
+}
+const cam = {}, SIDE = [[0, 0], [.21, 0], [-.21, 0], [0, .21], [0, -.21]], inTree = (x, z) => SIDE.some(([a, b]) => world.trunk(x + a, z + b)), roam = { blocked: (x, z) => world.blocked(x, z) || me.ride && train.stair(x, z) || world.trunk(x, z) && !inTree(me.x, me.z), wet: (x, z) => world.wet(x, z), ground: (x, z) => world.ground(x, z) };
+// ---- the bicycle: it comes to where one stands, and waits there after getting off
+let cycle = null, lines = null; const rings = buildRings(scene); let looked = -9;
+function hintWalk() { if (ui?.id === 'walk') ui.draw(); }
+// Room to stand at (x, z), and nothing solid on the straight way there.
+const room = (x, z) => !world.wet(x, z) && !SIDE.some(([a, b]) => world.blocked(x + a, z + b) || world.trunk(x + a, z + b)), clear = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .1); for (let i = 1; i < n; i++) if (world.blocked(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
+function mount() {
+  if (me.ride) { cycle.on = false; me.ride = null; me.v = 0; out: for (const r of [.75, 1.1, 1.6]) for (const t of [-90, 90, -135, 135, 180, 0]) { const a = (me.f + t) * Math.PI / 180, x = me.x + Math.sin(a) * r, z = me.z - Math.cos(a) * r; if (room(x, z) && clear(me.x, me.z, x, z)) { me.x = x; me.z = z; break out; } } sound?.quiet(); return hintWalk(); }
+  if (me.p || me.in || world.wet(me.x, me.z) || train.aloft || train.stair(me.x, me.z)) return; cycle ??= buildCycle(world, scene); if (cycle.g.visible && Math.hypot(cycle.g.position.x - me.x, cycle.g.position.z - me.z) < 3 && clear(me.x, me.z, cycle.g.position.x, cycle.g.position.z)) { const p = cycle.g.position; me.x = p.x; me.z = p.z; me.f = -cycle.g.rotation.y * 180 / Math.PI; } else me.f = me.yaw;
+  cycle.on = true; me.pitch0 = null; me.v = 0; me.ride = { steer: 0, lean: 0, roll: 0, turn: 1.2 }; play('ting', .5); hintWalk();
+}
+function cycling(dt, off, iy, l, fast) {
+  const back = off !== null && iy < -.6 && me.v < .6, brake = off !== null && iy < -.6, R = me.ride, was = me.f; ride(me, roam, off === null || brake ? null : me.yaw + off, off === null || brake ? 0 : fast ? 2 : 1, back, dt); if (brake && me.v > 0) me.v = Math.max(0, me.v - dt * 7);
+  if (!eye.on && clock - looked > .6) me.yaw += (((me.f - me.yaw + 540) % 360) - 180) * Math.min(1, dt * 1.5 * Math.min(1, Math.abs(me.v) / 2)); me.f += Math.round((me.yaw - me.f) / 360) * 360;
+  cycle.place(me.x, me.y, me.z, me.f, R.lean, R.steer, R.roll, R.turn); if (!me.eyes && !(cam.r < 1)) cycle.rider(crowd, story.S, clock, Math.abs(me.v) < .25); if (world.mood !== 'night') { renderer.toneMappingExposure = lum; games.draw(clock); } rings.step(dt); follow(dt);
+}
 // ---- the area by itself, turned and zoomed like the model in Blender: no story, but the town going about its day in clear air
 controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
 // In the view from above a drag slides the town like a map; the ball in the corner turns it, and so does the other mouse button.
@@ -167,16 +193,16 @@ canvas.addEventListener('pointerup', e => { const p = tap; tap = null; if (!p ||
   const r = canvas.getBoundingClientRect(); tapAt.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); tapRay.setFromCamera(tapAt, camera); if (tapRay.ray.direction.y > -.01) return;
   const h = tapRay.intersectObjects(world.root.children.filter(o => o.isMesh && !o.isInstancedMesh && o.visible && o.name !== 'shade'), false)[0], g = h?.point ?? tapRay.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); if (!g) return;
   const x = lim(g.x), z = lim(g.z), dx = camera.position.x - controls.target.x, dy = camera.position.y - controls.target.y, dz = camera.position.z - controls.target.z, d = Math.hypot(dx, dy, dz), k = Math.max(75, Math.min(190, d * .6)) / d; $('#freeHint').classList.add('off'); flyTo(x + dx * k, 3 + Math.max(dy * k, 22), z + dz * k, x, 3, z); });
-const EDGE = 900, lim = v => Math.max(-EDGE, Math.min(EDGE, v));
+const lim = v => Math.max(-4000, Math.min(4000, v));
 let fly = null;
 const flyTo = (x, y, z, tx, ty, tz) => { fly = { t: 0, p0: camera.position.clone(), t0: controls.target.clone(), p1: new THREE.Vector3(x, y, z), t1: new THREE.Vector3(tx, ty, tz) }; };
 const wide = () => camera.aspect < 1 ? [-190, 300, 470, -30, 0, 10] : [-150, 190, 330, -30, 0, 10];
 const ball = buildBall({ camera, controls, begin() { fly = null; $('#freeHint').classList.add('off'); }, home() { flyTo(...wide()); },
-  zoom(k) { const p = fly?.p1 ?? camera.position, t = fly?.t1 ?? controls.target, d = p.clone().sub(t), l = Math.max(8, Math.min(940, d.length() * k)); d.setLength(l); flyTo(t.x + d.x, t.y + d.y, t.z + d.z, t.x, t.y, t.z); fly.s = .35; $('#freeHint').classList.add('off'); } });
+  zoom(k) { const p = fly?.p1 ?? camera.position, t = fly?.t1 ?? controls.target, d = p.clone().sub(t), l = Math.max(8, Math.min(2500, d.length() * k)); d.setLength(l); flyTo(t.x + d.x, t.y + d.y, t.z + d.z, t.x, t.y, t.z); fly.s = .35; $('#freeHint').classList.add('off'); } });
 function startFree() {
   wake(); setMode('free'); setTime(pick ?? 'morning');
   const w = wide(); fly = null; camera.position.set(w[0], w[1], w[2]); controls.target.set(w[3], w[4], w[5]); camera.fov = 42; camera.updateProjectionMatrix();
-  Object.assign(controls, { enabled: true, maxDistance: 950, minDistance: 6, zoomToCursor: true }); controls.update(); moved = 0;
+  Object.assign(controls, { enabled: true, maxDistance: 2600, minDistance: 6, zoomToCursor: true }); controls.update(); moved = 0;
   controls.screenSpacePanning = false; controls.panSpeed = 1.35; dragDoes(true); hintFree(); ball.stop();
 }
 function freeSpot(x, z, f) { $('#freeHint').classList.add('off'); ball.stop(); const a = f * Math.PI / 180, d = camera.aspect < 1 ? 92 : 68; flyTo(x - Math.sin(a) * d, 46, z + Math.cos(a) * d, x, 3, z); }
@@ -187,8 +213,9 @@ function free(dt) { if (fly) { fly.t = Math.min(1, fly.t + dt / (fly.s ?? 1.5));
   if (kx || ky) { fly = null; $('#freeHint').classList.add('off'); const f = Math.atan2(t.x - camera.position.x, -(t.z - camera.position.z)), v = Math.max(18, camera.position.distanceTo(t) * .55) * dt * (keys.has('shift') ? 2.2 : 1) / Math.hypot(kx, ky), mx = (Math.sin(f) * ky + Math.cos(f) * kx) * v, mz = (-Math.cos(f) * ky + Math.sin(f) * kx) * v; t.x += mx; t.z += mz; camera.position.x += mx; camera.position.z += mz; }
   const ox = lim(t.x) - t.x, oz = lim(t.z) - t.z; t.x += ox; t.z += oz; camera.position.x += ox; camera.position.z += oz; t.y = Math.max(0, Math.min(60, t.y)); controls.update(); if (camera.position.y < 1.2) camera.position.y = 1.2; ball.draw(); }
 const tags = LABELS.map(([text, x, y, z, kind]) => { const el = document.createElement('span'); el.className = kind; el.textContent = text; if (kind === 'guess') { const s = document.createElement('small'); s.textContent = 'আনুমানিক'; el.append(s); } $('#labels').append(el); return { el, at: new THREE.Vector3(x, y, z) }; });
+for (const [name, x, y, z, est] of [...CAMPUSES.map(c => [c[1], c[3], c[5], c[4], c[9]]), ...TOWN.map(t => [t[0], t[1], t[2], t[3], t[7] ? 3 : 2])]) { const el = document.createElement('span'); el.className = 'other'; el.textContent = name; if (est === 1 || est === 2) { const s = document.createElement('small'); s.textContent = 'আনুমানিক'; el.append(s); } $('#labels').append(el); tags.push({ el, at: new THREE.Vector3(x, y, z), far: est > 1 ? 14 : 45 }); }
 let rects = [], rectAt = 0;
-function placeTags() { if (++rectAt % 15 === 1) rects = [...document.querySelectorAll('#ui button, #ui .pill, #ui .plate, #ui .sheet, #ui .ball, #nav')].map(o => o.getBoundingClientRect()).filter(r => r.width && r.height); const used = []; for (const t of tags.sort((a, b) => a.at.distanceToSquared(camera.position) - b.at.distanceToSquared(camera.position))) { v3.copy(t.at).project(camera); t.w ??= t.el.offsetWidth; const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight, hw = t.w / 2 + 4, d = camera.position.distanceTo(t.at); const fwd = look.copy(t.at).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3())) > 0, ok = fwd && !(mode === 'walk' && me.x > 19 && me.x < 34 && me.z > 32 && me.z < 42) && x > hw && x < innerWidth - hw && y > 20 && y < innerHeight - 20 && d < (mode === 'free' ? 900 : 260) && !rects.some(r => x + hw > r.left - 4 && x - hw < r.right + 4 && y + 16 > r.top && y - 16 < r.bottom) && !used.some(u => Math.abs(u[0] - x) < u[2] + hw && Math.abs(u[1] - y) < 28); t.el.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { used.push([x, y, hw]); t.el.style.transform = `translate(${x - t.w / 2}px,${y - 14}px)`; } } }
+function placeTags() { if (++rectAt % 15 === 1) rects = [...document.querySelectorAll('#ui button, #ui .pill, #ui .plate, #ui .sheet, #ui .ball, #nav')].map(o => o.getBoundingClientRect()).filter(r => r.width && r.height); const used = []; for (const t of tags.sort((a, b) => a.at.distanceToSquared(camera.position) - b.at.distanceToSquared(camera.position))) { v3.copy(t.at).project(camera); t.w ??= t.el.offsetWidth; const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight, hw = t.w / 2 + 4, d = camera.position.distanceTo(t.at); const fwd = look.copy(t.at).sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3())) > 0, ok = fwd && !(mode === 'walk' && me.x > 19 && me.x < 34 && me.z > 32 && me.z < 42) && x > hw && x < innerWidth - hw && y > 20 && y < innerHeight - 20 && d < (mode === 'free' ? t.far ? 2600 : 900 : t.far ? 380 : 260) && !(t.far && mode === 'walk' && d < t.far) && !rects.some(r => x + hw > r.left - 4 && x - hw < r.right + 4 && y + 16 > r.top && y - 16 < r.bottom) && !used.some(u => Math.abs(u[0] - x) < u[2] + hw && Math.abs(u[1] - y) < 28); t.el.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { used.push([x, y, hw]); t.el.style.transform = `translate(${x - t.w / 2}px,${y - 14}px)`; } } }
 
 // On a computer the start page is the school itself: each pin stands on the place it opens.
 const wide2 = matchMedia('(min-width: 1001px), (min-width: 760px) and (min-height: 521px)'); wide2.addEventListener('change', () => ui?.draw());
@@ -205,12 +232,12 @@ function goHome() { const was = reel; reel = null; if (paused) setPaused(false);
 function jump(d) { if (paused) setPaused(false); if (d > 0) return nextShot(), void (seekSong = mode === 'story'); let i = si - (st < 1.5 ? 1 : 0); while (i > 0 && flat[i].need) i--; startShot(Math.max(0, i)); }
 let nowGame = null;
 const app = {
-  scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; sessionStorage.quiet = 1; } catch {} location.reload(); },
-  get scene() { return flat[si].c; }, get paused() { return paused; }, get songs() { return songsOn; }, get muted() { return muted; }, get names() { return names; }, get eyes() { return me.eyes; }, setEyes, get time() { return pick; }, light, get gameCount() { return PLAYS.length; },
+  get flying() { return !!reel?.one; }, scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; sessionStorage.quiet = 1; } catch {} location.reload(); },
+  get scene() { return flat[si].c; }, get paused() { return paused; }, get songs() { return songsOn; }, get muted() { return muted; }, get names() { return names; }, get eyes() { return me.eyes; }, setEyes, get riding() { return !!me.ride; }, get pitch() { return me.pitch0 && { id: me.pitch0.id, ...me.pitch0.p }; }, get afloat() { return me.in; }, mount, get time() { return pick; }, light, get gameCount() { return PLAYS.length; },
   story(c) { net.log('scene', story.scenes[c].name); if (paused) setPaused(false); setMode('story'); startShot(flat.findIndex(f => f.c === c)); }, pause() { setPaused(!paused); }, walk() { if (paused) setPaused(false); if (mode !== 'walk') startWalk(); }, air() { if (paused) setPaused(false); if (mode !== 'free') startFree(); },
   get view() { return reel?.v; }, opening() { setMode('home'); runView(0, true); }, cinema() { if (paused) setPaused(false); setMode('home'); body.classList.remove('gate'); runView(0); },
   gate() { setMode('home'); body.classList.add('gate'); homeMood(); },
-  go([, x, z, f, p]) { if (mode === 'free') return freeSpot(x, z, f); Object.assign(me, { x, z, f, yaw: f, v: 0, pitch: .1, y: undefined, p: null }, p && enter(...p)); cam.r = undefined; canvas.focus(); },
+  visit(i, t) { const [, , , x, z, , gx, gz, f] = t ? (([n, x, y, z, a, b, f]) => [, , , x, z, , a, b, f])(TOWN[i]) : CAMPUSES[i]; app.go(['', mode === 'free' ? x : gx, mode === 'free' ? z : gz, f]); }, go([, x, z, f, p]) { if (mode === 'free') return freeSpot(x, z, f); if (me.ride) mount(); me.in = false; me.swim = 0; Object.assign(me, { x, z, f, yaw: f, v: 0, pitch: .1, y: undefined, p: null }, p && enter(...p)); cam.r = undefined; hintWalk(); canvas.focus(); },
   // The board's own code comes only when it is asked for.
   async board(onCard) { const { BoardView } = await import('./boardview.js'); return board = new BoardView({ world, scene, camera, controls, canvas, crowd, onCard }); },
   enterBoard(v) { if (paused) setPaused(false); setMode('board'); setTime(pick ?? 'match'); dragDoes(false); fly = null; v.enter(); }, dim() {}, gameName: k => PLAYS.find(g => g.id === k)?.name || k,
@@ -223,9 +250,9 @@ ui = buildUi(app); const desk = addGames(ui, app, PLAYS); addScreens(ui, app); c
 // A Bangla keyboard gives Bangla letters; what counts is where the key is.
 const keyOf = e => /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(e.key) ? e.code[3].toLowerCase() : e.key.toLowerCase();
 const eye = gaze(canvas, { want: () => paused ? null : mode === 'walk' ? (ui.id === 'walk' ? 'lock' : null) : mode === 'game' && ['play', 'room'].includes(ui.id) ? plays.gaze : null, turn: (x, y) => mode === 'walk' ? look2(x, y, .14) : plays.turn(x * .6, y * .6, true), show: on => body.classList.toggle('gazing', on) });
-function look2(x, y, s) { me.yaw += x * s; me.pitch = Math.max(me.eyes ? -1.1 : -.35, Math.min(1.1, me.pitch + y * s * .015)); }
+function look2(x, y, s) { looked = clock; me.yaw += x * s; me.pitch = Math.max(me.eyes ? -1.1 : -.35, Math.min(1.1, me.pitch + y * s * .015)); }
 addEventListener('keydown', e => {
-  const k = keyOf(e); if (document.querySelector('dialog[open]') || e.target.matches?.('input, textarea, select') ) return; const ctl = e.ctrlKey || e.metaKey || e.altKey; if (k === 'f' && canFill && !ctl && !e.repeat) return void fill(); if (body.classList.contains('full')) { if (k === 'escape') ui.back(); return; } if (e.target instanceof HTMLButtonElement && (k === ' ' || k === 'enter')) return; if (/^arrow| /.test(k)) e.preventDefault(); keys.add(k); if (e.repeat) return; if (k === 'escape' && eye.esc()) return; if (mode === 'walk' && ui.id === 'walk' && k === 'v' && !ctl) setEyes(!me.eyes); if (mode === 'game' && !paused) { if (/^arrow|^[wasd]$/.test(k)) plays.aim(null); plays.key(k); }
+  const k = keyOf(e); if (document.querySelector('dialog[open]') || e.target.matches?.('input, textarea, select') ) return; const ctl = e.ctrlKey || e.metaKey || e.altKey; if (k === 'f' && canFill && !ctl && !e.repeat) return void fill(); if (body.classList.contains('full')) { if (k === 'escape') ui.back(); return; } if (e.target instanceof HTMLButtonElement && (k === ' ' || k === 'enter')) return; if (/^arrow| /.test(k)) e.preventDefault(); keys.add(k); if (e.repeat) return; if (k === 'escape' && eye.esc()) return; if (mode === 'walk' && ui.id === 'walk' && k === 'v' && !ctl) setEyes(!me.eyes); if (mode === 'walk' && ui.id === 'walk' && k === 'c' && !ctl) mount(); if (mode === 'game' && !paused) { if (/^arrow|^[wasd]$/.test(k)) plays.aim(null); plays.key(k); }
   if (k === ' ') { if (pen && series) { if (!paused) pen.hold(clock); } else if (ui.id === 'story') ui.actions.pause(); } if (k === 'escape' && ui.id !== 'home') ui.id === 'play' ? ui.show('pause') : ui.back(); if (ui.id === 'story') { if (k === 'arrowright') jump(1); if (k === 'arrowleft') jump(-1); }
 });
 addEventListener('keyup', e => { keys.delete(keyOf(e)); if (e.key === ' ' && pen && series) pen.release(clock); }); addEventListener('blur', () => { keys.clear(); if (pen) pen.held = -1; });
@@ -246,11 +273,17 @@ function cinema(dt) {
   if (v.hours) { const [m, lit] = between(MOODS, v.hours, calm.matches ? .5 : k); Object.defineProperty(MOODS, 'lapse', { value: m, configurable: true, enumerable: false }); world.setMood('lapse'); U.night.value = lit; } else if (v.haze) U.hazeA.value.z = q.haze * v.haze(k);
   if (v.samad) story.put({ ...SAMAD, bag: undefined }, stand(clock, .1), 27, -3, 235);
   if (q.one) { const u = Math.max(0, (k - .55) / .45), e = u * u * (3 - 2 * u), h = homeCam(); c = c.map((a, i) => a + (h[i] - a) * e); q.ease = e; if (q.t > .06) q.from ??= performance.now(); const s = performance.now() - q.from; if (s > 1000 && s < 2500) q.n++; else if (s >= 2500 && q.n < 14 && !q.ok) q.t = v.d; else if (s >= 2500) q.ok = true; }   // a machine that cannot keep up goes straight to the start page
-  shootCam(c); if (q.t >= v.d && dt) { if (q.one) ui.show('home'); else if (q.i + 1 < VIEWS.length) { runView(q.i + 1); ui.draw(); } else ui.back(); }
+  shootCam(c); if (q.t >= v.d && dt) { if (q.one) { if (ui.id === 'home') { goHome(); ui.draw(); } else ui.show('home'); } else if (q.i + 1 < VIEWS.length) { runView(q.i + 1); ui.draw(); } else ui.back(); }
+}
+
+// ---- the railway: seen and heard while looking round
+function railway(dt) {
+  const on = mode === 'home' || mode === 'walk' || mode === 'free'; if (!on) { train.hide(); sound?.rail(0, 0); return; }
+  const near = () => 1 / (1 + (train.S.far / 70) ** 2); train.step(dt, k => { if (!film && mode !== 'home') play('horn', Math.min(.8, .1 + near() * 1.1)); }); train.draw(clock, camera.position); if (mode === 'walk' && !me.in) train.walker(me); if (!film) sound?.rail(train.S.v, train.S.on && train.S.v > .05 && mode !== 'home' && !paused ? .75 * near() : 0);
 }
 
 // ---- one frame
-let ended = false; const aside = () => reel ? reel.ease || 0 : 1;
+let ended = false; const aside = () => reel && ui.id !== 'home' ? reel.ease || 0 : 1;
 function step(dt, draw = true) {
   if (tape.on && mode === 'story') { crowd.begin(); tellStory(0); crowd.end(); return; }   // the film is the picture
   eye.tick(dt); if (paused) dt = 0; clock += dt; U.time.value = clock; crowd.begin(); games.hide(); life.hide(); story.ambient(clock, mode !== 'pen' && mode !== 'free');
@@ -267,19 +300,40 @@ function step(dt, draw = true) {
   else if (mode === 'free') free(dt);
   else if (mode === 'game') plays.frame(dt, clock);
   board?.step(dt, clock);
-  if ((mode === 'home' || mode === 'free') && world.mood !== 'night' && U.night.value < .6) games.draw(clock); if (mode === 'walk' || mode === 'free') nana.draw(clock, camera.position, world.mood !== 'night'); if (mode === 'home' || mode === 'walk' || mode === 'free' || mode === 'board') life.draw(clock, camera.position, camera, mode === 'home' && body.classList.contains('gate') ? 0 : -1); if (mode === 'story' && flat[si].town) life.draw(clock, camera.position, camera, flat[si].town === 2 ? 0 : -1); if (mode === 'story' && flat[si].games) games.draw(clock, flat[si].games);
-  crowd.end(); games.end(); if (mode !== 'board') world.lampsNear(camera.position);
+  if ((mode === 'home' || mode === 'free') && world.mood !== 'night' && U.night.value < .6) games.draw(clock); if (mode === 'walk' || mode === 'free') nana.draw(clock, camera.position, world.mood !== 'night'); if (mode === 'home' || mode === 'walk' || mode === 'free' || mode === 'board') { life.foot = mode === 'walk' && !me.in && !me.p && !train.aloft ? me : null; life.draw(clock, camera.position, camera, mode === 'home' && body.classList.contains('gate') ? 0 : -1, mode === 'walk' || mode === 'free' ? town : null); if (life.foot && dt) life.shove(me, dt, clock, room); } if (mode === 'story' && flat[si].town) life.draw(clock, camera.position, camera, flat[si].town === 2 ? 0 : -1); if (mode === 'story' && flat[si].games) games.draw(clock, flat[si].games);
+  railway(dt); crowd.end(); games.end(); if (mode !== 'board') world.lampsNear(camera.position);
   const far = Math.min(r * .62, 60), dir = camera.getWorldDirection(v3); if (mode === 'game') plays.focus(); else if (mode === 'board') world.focus(15, -11, 40); else if (mode === 'free') world.focus(controls.target.x, controls.target.z, Math.max(50, Math.min(230, camera.position.distanceTo(controls.target) * .75))); else if (r >= 120) world.focus(12, 0, 135); else world.focus(camera.position.x + dir.x * far, camera.position.z + dir.z * far, r);
   if (!draw) return;
   if (!low || shadowTick++ % 2 === 0 || film) renderer.shadowMap.needsUpdate = true;
-  if ((mode === 'walk' || mode === 'free') && $('#labels').classList.contains('on')) { $('#labels').hidden = mode === 'walk' && !!me.p; placeTags(); } if (ui?.id === 'home') placePins(); world.mirror(camera); renderer.render(scene, camera);
+  if ((mode === 'walk' || mode === 'free') && $('#labels').classList.contains('on')) { $('#labels').hidden = mode === 'walk' && !!me.p; placeTags(); } if (ui?.id === 'home' && !reel) placePins(); 
+  // High up nothing is near: moving the near plane out keeps enough depth steps, or thin things lying on the ground (water, roads, tracks) flicker in stripes.
+  { const h = camera.position.y, near = mode === 'free' ? .12 + Math.max(0, h - 8) * .02 + Math.max(0, h - 75) * .25 : .12; if (Math.abs(near - camera.near) > near * .04) { camera.near = near; camera.updateProjectionMatrix(); } }
+  { const on = mode === 'walk' || mode === 'free', w = mode === 'walk', t = controls.target, d = w ? 0 : camera.position.distanceTo(t); town.step(on, w ? me.x : t.x, w ? me.z : t.z, w ? low ? 700 : 1300 : Math.min(low ? 1700 : 4500, 900 + d * 2.5), w ? low ? 90 : 220 : d < 420 ? low ? 60 : 320 : -1); campus.step(on, w ? me.x : t.x, w ? me.z : t.z, w ? low ? 500 : 1100 : Math.min(low ? 1500 : 4500, 900 + d * 2.5)); life.outer.visible = !(on && town.full); }
+  { const on = mode === 'walk' || mode === 'free'; if (on || lines) (lines ??= markPitches(world, scene)).visible = on; }
+  world.mirror(camera); renderer.render(scene, camera);
 }
-// Everything is shown once so the graphics card prepares it side by side, before the first picture and not in the middle of a scene.
-{ const off = []; scene.traverse(o => { if (!o.visible) { o.visible = true; off.push(o); } }); const ready = renderer.compileAsync(scene, camera); off.forEach(o => { o.visible = false; }); await ready; }
+// Resolves once the graphics card has finished what it was given.
+const gl = renderer.getContext(), drained = async () => { const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); for (const t = performance.now(); f && performance.now() - t < 6000;) { await new Promise(r => setTimeout(r, 12)); const k = gl.clientWaitSync(f, 0, 0); if (k !== gl.TIMEOUT_EXPIRED) break; } gl.deleteSync(f); };
+// The pictures go to the graphics card one by one and the shaders of what the start page shows are prepared side by side; everything else follows once the page stands.
+{ setMode('home'); homeMood(); step(0, false); body.dataset.mode = 'wait'; const L = []; scene.traverseVisible(o => { if (o.material) L.push(o); }); const ready = renderer.compileAsync({ traverse: f => (film ? scene.traverse(f) : L.forEach(f)), traverseVisible() {} }, camera, scene);
+  let rest = performance.now(); for (const t of [...Object.values(world.maps), U.detail.value, people.skins, people.bumps]) { if (t?.image) renderer.initTexture(t); if (performance.now() - rest > 30) { await new Promise(r => setTimeout(r)); rest = performance.now(); } } await ready;
+  // The first real pictures are drawn behind the still, a few things at a time, so that nothing stands still once the page moves.
+  if (!film) { const now = L.filter(o => o.visible); const cull = now.map(o => o.frustumCulled); for (const o of now) { o.visible = false; o.frustumCulled = false; } renderer.shadowMap.needsUpdate = false; for (let i = 0; i < now.length;) { const t = performance.now(); for (const o of now.slice(i, i += 12)) o.visible = true; renderer.render(scene, camera); await new Promise(r => setTimeout(r, performance.now() - t > 40 ? 8 : 0)); } now.forEach((o, i) => { o.frustumCulled = cull[i]; }); for (let i = 0; i < 2; i++) { step(0); await drained(); } const t = performance.now(); while (window.__down && performance.now() - t < 1500) await new Promise(r => setTimeout(r, 20)); } }
 // The opening plays on every load, except when the site reloaded itself to change the light mode.
+// Then, while the start page stands: the other shaders, the reflection, the signs, and the streets and houses where a walk begins, a little per frame.
+async function followUp() {
+  const nap = () => new Promise(r => setTimeout(r, 12)), calmly = async g => { for (let t = performance.now(); !g.next().done;) if (performance.now() - t > 6) { await nap(); t = performance.now(); } };
+  // Shaders a few at a time, each looked over once it is ready: a crowd of them would hold up the running picture.
+  const known = new Set(), learn = async () => { await drained(); for (const p of [...renderer.info.programs]) if (!known.has(p)) { known.add(p); p.getUniforms(); p.getAttributes(); await nap(); } };
+  const compile = async (from, to = scene) => { const seen = new Set(), L = []; from.traverse(o => { if (o.material && ![o.material].flat().every(m => seen.has(m.uuid + !!o.isInstancedMesh + !!o.instanceColor + !!o.receiveShadow))) { for (const m of [o.material].flat()) seen.add(m.uuid + !!o.isInstancedMesh + !!o.instanceColor + !!o.receiveShadow); L.push(o); } }); for (let i = 0; i < L.length; i += 3) { const few = L.slice(i, i + 3); await renderer.compileAsync({ traverse: f => few.forEach(f), traverseVisible() {} }, camera, to); await nap(); } await learn(); };
+  world.fetchLate();   // the names over shops and gates come first: someone may go walking at once
+  try { if (film) await renderer.compileAsync(scene, camera); else await compile(scene); await world.prepareMirror(film ? null : learn); } catch {} if (film) return;
+  try { for (let i = 0; i < 1500 && !town.ready; i++) { town.ask(); await nap(); } if (!town.ready) return; await compile(town.group); await calmly(life.prepare(town, train, me)); for (let i = 0; i < 400 && mode === 'home' && town.prepare(me.x, me.z, low ? 500 : 900, low ? 90 : 220); i++) await nap(); await compile(town.group); } catch (e) { console.warn('ahead', e); }
+}
 const ownReload = () => { try { const was = sessionStorage.quiet; delete sessionStorage.quiet; return was; } catch { return false; } };
-if (film) await closer(); if (!film) { if (!['mine', 'queue', 'login'].includes(ui.id)) ui.show('home'); net.start((n, a) => ui.live(n, a), touch); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); if (!film && ui.id === 'home' && !ownReload() && !calm.matches) ui.show('opening'); step(0); if (!film) watchLink(() => ui.show('intro', { data: { game: 'penfight' } }));
-if (film) window.__film = { setMode, step, crowd, games, life, world, me, renderer, scene, camera, story, start(i = 0) { setMode('story'); ended = false; clock = 0; cues.length = 0; bedNow = null; startShot(i); }, get ended() { return ended; }, get shot() { return si; }, get pen() { return pen; }, get clock() { return clock; }, cues, flat, jump: startShot, set cut(list) { list.forEach(([i, d]) => { flat[i].d = d; }); }, setMode, startSeries, startWalk, setTime, me, Sound };
+if (film) await closer(); if (!film) { $('#still')?.addEventListener('transitionend', e => e.currentTarget.remove()); if (!['mine', 'queue', 'login'].includes(ui.id)) ui.show('home'); net.start((n, a) => ui.live(n, a), touch); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); if (!film && ui.id === 'home' && !ownReload() && !calm.matches && !window.__go) { runView(0, true); ui.draw(); } step(0); $('#still')?.classList.add('gone'); { const g = window.__go; if (g && ui.id === 'home') ui.show(g.to, { data: g }); } followUp(); if (!film) watchLink(g => ui.show('intro', { data: { game: g } }));
+if (film) { $('#still')?.remove(); document.querySelector('.first')?.remove(); await world.prepareMirror(); world.fetchLate(); }
+if (film) window.__film = { setMode, step, crowd, games, life, train, world, me, renderer, scene, camera, story, start(i = 0) { setMode('story'); ended = false; clock = 0; cues.length = 0; bedNow = null; startShot(i); }, get ended() { return ended; }, get shot() { return si; }, get pen() { return pen; }, get clock() { return clock; }, cues, flat, jump: startShot, set cut(list) { list.forEach(([i, d]) => { flat[i].d = d; }); }, setMode, startSeries, startWalk, setTime, me, Sound };
 else {
   let last = performance.now(), slow = 0, n = 0, sum = 0;
   renderer.setAnimationLoop(now => {
@@ -288,4 +342,4 @@ else {
   { const c = $('#credit'); c.addEventListener('click', e => { if (e.target === c) c.close(); }); }
   document.addEventListener('visibilitychange', () => { if (sound && !paused && !waits) document.hidden ? sound.ctx.suspend() : sound.ctx.resume(); if (!paused && !waits) hush(document.hidden); });
 }
-if (import.meta.env.DEV || Q.has('test')) window.__app = { begun, get sound() { return sound; }, Penalty, renderer, scene, camera, world, story, get mode() { return mode; }, get pen() { return pen; }, get shot() { return si; }, get st() { return st; }, me, flat, startShot, tape, controls, life, ui, app, club, plays, keysDown: keys, setMuted, get board() { return board; }, decks, get songNow() { return songNow; }, get ratio() { return ratio; } };
+if (import.meta.env.DEV || Q.has('test')) window.__app = { begun, visit: (i, t) => app.visit(i, t), get sound() { return sound; }, Penalty, renderer, scene, camera, world, story, get mode() { return mode; }, get pen() { return pen; }, get shot() { return si; }, get st() { return st; }, me, flat, startShot, tape, controls, life, ui, app, club, plays, keysDown: keys, setMuted, get board() { return board; }, decks, get songNow() { return songNow; }, get ratio() { return ratio; } };

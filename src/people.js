@@ -1,5 +1,6 @@
 // Everyone on the site: realistic skinned bodies (blender/people/cast.py) drawn as instances from one texture of bone matrices.
 // Walking, running, kicking and standing are captured movement; the other poses are set joint by joint and blended with it.
+import { pub } from './pub.js';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dress } from './world.js';
@@ -193,9 +194,9 @@ export class Crowd {
 }
 
 export async function loadCast(low) {
-  const B = import.meta.env.BASE_URL + 'people/', pic = u => fetch(B + (low ? 'small/' : '') + u).then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), S = low ? 512 : 1024;
+  const B = 'people/', pic = u => fetch(pub(B + (low ? 'small/' : '') + u)).then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })), S = low ? 512 : 1024;
   const stack = async (names, srgb) => { const im = await Promise.all(names.map(pic)), c = new OffscreenCanvas(S, S), g = c.getContext('2d', { willReadFrequently: true }), d = new Uint8Array(S * S * 4 * im.length); im.forEach((m, i) => { g.clearRect(0, 0, S, S); g.globalCompositeOperation = 'copy'; g.drawImage(m, 0, 0, S, S); d.set(g.getImageData(0, 0, S, S).data, i * S * S * 4); }); const t = new THREE.DataArrayTexture(d, S, S, im.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
-  const open = u => fetch(u).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), [meta, buf, , skins, bumps] = await Promise.all([fetch(B + 'cast.json').then(r => r.json()), open(B + 'cast.bin'), MeshoptDecoder.ready, stack([...Array(11)].map((_, i) => i + '.webp'), 1), stack([...Array(6)].map((_, i) => `n${i}.webp`), 0)]);
+  const open = u => fetch(pub(u)).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), [meta, buf, , skins, bumps] = await Promise.all([fetch(pub(B + 'cast.json')).then(r => r.json()), open(B + 'cast.bin'), MeshoptDecoder.ready, stack([...Array(11)].map((_, i) => i + '.webp'), 1), stack([...Array(6)].map((_, i) => `n${i}.webp`), 0)]);
   return { meta, buf, skins, bumps, fine: () => open(B + 'fine.bin') };
 }
 

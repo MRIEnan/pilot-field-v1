@@ -1,4 +1,5 @@
 // The story's pictures as a film, so that no phone or computer has to draw them; voices, songs, sounds and captions stay apart and follow its clock.
+import { pub } from './pub.js';
 import wide from './tape-wide.js'; import tall from './tape-tall.js';
 const TAPES = { wide, tall }, PATIENCE = 14000;
 // lost(): the film cannot be played, the story is drawn as before. wait(on): the network has to catch up.
@@ -8,7 +9,7 @@ export function buildTape({ lost, wait }) {
   const T = () => TAPES[kind], from = i => (T().shots[i]?.[0] ?? 0) / T().fps, long = i => (T().shots[i]?.[1] ?? 0) / T().fps, shape = () => innerWidth / innerHeight < .9 ? 'tall' : 'wide';
   const lose = () => { if (off) return; off = true; const was = on; tape.stop(); lost(was); };
   const go = () => { if (want && on && !document.hidden) v.play().catch(e => { if (e.name === 'NotAllowedError' || e.name === 'NotSupportedError') lose(); }); };
-  const load = () => { const k = shape(); if (k === kind && v.src) return; kind = k; v.src = `/story-${k}.mp4`; v.preload = 'auto'; v.load(); };
+  const load = () => { const k = shape(); if (k === kind && v.src) return; kind = k; v.src = pub(`story-${k}.mp4`); v.preload = 'auto'; v.load(); };
   const seek = () => { if (at !== null && v.readyState > 0) { v.currentTime = at; at = null; } };
   v.addEventListener('loadedmetadata', () => { seek(); go(); }); v.addEventListener('error', () => { if (v.src && on) lose(); });
   // The film shows itself with its first right picture; until then the last drawn one stays.

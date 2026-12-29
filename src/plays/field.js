@@ -1,4 +1,24 @@
-// The seniors' game in the middle of the field: football with bricks for goals.
-export const place = 'field', mood = 'noon', bed = { birds: .25 };
-import football from './football.js';
-export default e => football(e);
+// Football where it was really played: four places, alone against the others or live with a friend.
+import view from './ball/view.js'; import { PLACES } from './ball/places.js'; import { Link } from './ball/link.js'; import { invite, link } from './live.js'; import { net } from '../net.js'; import { esc } from '../ui/ui.js';
+export const place = 'field'; export let mood = 'noon', bed = { birds: .25 };
+export default (e, o) => {
+  let id = PLACES[o] ? o : 'east', screen = '', L = null, err = '', dead = false, level = +(net.keep('balllevel') ?? 1); ({ mood, bed } = PLACES[id]); let v = view(e, id, null, { show: true });
+  const card = h => `<main class="plate card pencard">${err ? `<p class="err">${esc(err)}</p>` : ''}${h}</main>`, act = (l, k, c = '', x = '') => e.act(l, 'hit', c, `data-k="${k}" ${x}`), name0 = () => net.keep('penname') || '', nameIn = () => `<label><span>আপনার নাম</span><input id="penname" maxlength="16" autocomplete="nickname" value="${esc(name0())}" placeholder="সামাদ"></label>`, taking = () => { const i = document.querySelector('#penname'); if (i) net.keep('penname', i.value.trim().slice(0, 16)); }, show = s => { screen = s; e.redraw(); };
+  const swap = (nid, n, x) => { v.leave(); if (nid !== id) { id = nid; ({ mood, bed } = PLACES[id]); e.world.setMood(mood); e.bed(bed); } v = view(e, id, n, x); g.S = v.S; };
+  const kick = n => { swap(n?.place ?? id, n, { level: [.2, .5, .85][level] }); screen = ''; document.body.classList.remove('nostick'); e.redraw(); v.begin(); };
+  const CARDS = {
+    who: () => card(`<h2>${esc(PLACES[id].name)}</h2><p>${PLACES[id].line}</p><div class="row three">${['সহজ', 'মাঝারি', 'কঠিন'].map((l, i) => `<button type="button" data-do="hit" data-k="level" data-i="${i}" class="${i === level ? 'go' : ''}" aria-pressed="${i === level}">${l}</button>`).join('')}</div>${act('খেলা শুরু', 'alone', 'go')}${act('বন্ধুর সঙ্গে live', 'live')}`),
+    live: () => card(`<h2>দুই ফোনে, দুই দল</h2><p>আপনি একটা দল চালাবেন, বন্ধু অন্যটা।</p>${nameIn()}${act('ঘর খুলুন', 'new', 'go')}${act('Code দিয়ে ঢুকুন', 'code')}${act('পেছনে', 'who')}`),
+    join: () => card(`<h2>${invite.code ? 'বন্ধু আপনাকে ডেকেছে' : 'ঘরের code দিন'}</h2><p>${invite.code ? 'ফুটবলের ঘর ' + e.BN(invite.code) : 'বন্ধুর ফোনে যে চারটা সংখ্যা দেখাচ্ছে'}</p>${invite.code ? `<input id="pencode" type="hidden" value="${esc(invite.code)}">` : '<label><span>Code</span><input id="pencode" inputmode="numeric" maxlength="4"></label>'}${nameIn()}${act('মাঠে নামুন', 'join', 'go')}${act('পেছনে', 'live')}`),
+    wait: () => { const s = L?.room?.state; if (!s) return card('<h2>একটু অপেক্ষা</h2><p>ঘর তৈরি হচ্ছে…</p>'); if (s.state !== 'wait') return card(`<h2>${esc(L.friend || 'বন্ধু')} এসেছে</h2><p>দুই ফোন জোড়া লাগছে…</p>${act('বাদ দিন', 'quit')}`); return card(`<h2>বন্ধুকে পাঠান</h2><p class="code">${e.BN(L.code)}</p><p>${esc(PLACES[s.place ?? id].name)}। বন্ধু ঢুকলেই খেলা শুরু হবে।</p>${act('Link পাঠান', 'share', 'go')}${act('Link copy করুন', 'copy')}${act('পেছনে', 'quit')}`); },
+  };
+  async function open(body) { err = ''; const l = L = new Link(k => { if (dead || L !== l) return; if (k === 'room' && screen === 'wait') { const s = l.room.state, n = s.state + l.friend; if (n !== l.seen) { l.seen = n; e.redraw(); } } else if (k === 'open') { invite.code = ''; kick(l); } else if (k === 'lost') lost(l); }); show('wait'); try { await l.start({ name: name0() || 'সামাদ', place: id, ...body }); if (dead || L !== l) return l.leave(); e.redraw(); } catch (x) { if (L === l) { L = null; err = x.message; show(body.kind === 'join' ? 'join' : 'live'); } } }
+  function lost(l) { if (l.never) { l.leave(); L = null; err = 'দুই ফোন সরাসরি জোড়া লাগল না। দুজনে একই WiFi-তে বা অন্য internet-এ থেকে আবার চেষ্টা করুন।'; show('live'); } else { v.alone?.(); } }
+  const hits = { level(d) { level = +d.i; net.keep('balllevel', level); e.redraw(); }, who() { err = ''; show('who'); }, live() { err = ''; show('live'); }, code() { taking(); invite.code = ''; err = ''; show('join'); }, alone() { err = ''; kick(null); }, new() { taking(); open({ kind: 'new' }); }, join() { const c = (document.querySelector('#pencode')?.value || '').replace(/[০-৯]/g, q => '০১২৩৪৫৬৭৮৯'.indexOf(q)).trim(); taking(); open({ kind: 'join', code: c }); }, quit() { const l = L; L = null; l?.leave(); show('live'); },
+    share() { const u = link(L.code, 'ball'), t = `ফুটবল খেলবি? আয় মাঠে: ${u}`; if (navigator.share) navigator.share({ title: 'পাইলট মাঠ', text: t }).catch(() => {}); else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); }, copy(d, b) { navigator.clipboard?.writeText(link(L.code, 'ball')).then(() => { if (b) b.textContent = 'Copy হয়েছে'; }).catch(() => { err = link(L.code, 'ball'); e.redraw(); }); } };
+  const g = {
+    stick: 1, S: v.S, get v() { return v; }, get link() { return L; }, get screen() { return screen; }, set eye(f) { v.eye = f; }, get eye() { return v.eye; }, focus: () => v.focus(), top: () => screen ? '' : v.top(), body: () => screen ? CARDS[screen]() : v.body(), hit(d, b) { hits[d.k]?.(d, b); },
+    begin() { document.body.classList.add('nostick'); screen = invite.code && invite.game === 'field' ? 'join' : 'who'; e.redraw(); }, frame(dt, t) { v.frame(dt, t); }, idle(dt, t) { v.frame(dt, t); }, leave() { dead = true; document.body.classList.remove('nostick'); L?.leave(); v.leave(); },
+  };
+  return g;
+};

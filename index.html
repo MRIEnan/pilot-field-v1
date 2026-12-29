@@ -6,6 +6,24 @@
 <meta name="description" content="ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের মাঠে সামাদের একটা দিন: 3D গল্প।">
 <title>পাইলট মাঠ</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%238a3427'/%3E%3Cpath d='M6 24V11h20v13M6 15h20M11 15v9M16 15v9M21 15v9' stroke='%23f1ece0' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<script>
+// Stands before everything else, so that it still speaks when the site's own files do not come.
+(function () {
+  var wait = function (f) { document.getElementById('wait') ? f(document.getElementById('wait')) : document.addEventListener('DOMContentLoaded', function () { f(document.getElementById('wait')); }); }, off = function () { return document.body && document.body.dataset.mode !== 'wait'; };
+  window.__sorry = function (text, final) { if (off() || window.__bad) return; window.__bad = 1; window.__go = null; wait(function (w) { if (!w) return; w.innerHTML = '<p></p>' + (final ? '' : '<button type="button" onclick="location.reload()">আবার চেষ্টা</button>'); w.firstChild.textContent = text || 'মাঠটা আনা গেল না। Internet দেখে আবার চেষ্টা করুন।'; document.querySelectorAll('.first [data-to]').forEach(function (b) { b.disabled = true; b.removeAttribute('aria-pressed'); }); }); };
+  window.__slow = function () { if (off() || window.__bad || window.__late) return; window.__late = 1; wait(function (w) { if (w) w.insertAdjacentHTML('beforeend', '<p>Internet ধীর, একটু সময় লাগছে। <button type="button" class="link" onclick="location.reload()">আবার চেষ্টা</button></p>'); }); };
+  addEventListener('error', function (e) { var t = e.target; if (t && (t.tagName === 'SCRIPT' && t.type === 'module' || t.tagName === 'LINK' && t.rel === 'modulepreload')) window.__sorry(); }, true);
+  setTimeout(function () { if (!window.__main) window.__slow(); }, 25000); setTimeout(function () { if (!window.__main) window.__sorry(); }, 90000);
+  // A press that is under way when the real start page comes is let finish first.
+  addEventListener('pointerdown', function () { window.__down = Date.now(); }, true); ['pointerup', 'pointercancel'].forEach(function (n) { addEventListener(n, function () { setTimeout(function () { window.__down = 0; }, 60); }, true); });
+})();
+</script>
+<link rel="preload" as="image" href="/ui/still-wide.webp" media="(min-aspect-ratio: 9/10)" fetchpriority="high">
+<link rel="preload" as="image" href="/ui/still-tall.webp" media="not all and (min-aspect-ratio: 9/10)" fetchpriority="high">
+<link rel="preload" as="fetch" href="/campus.json" crossorigin="anonymous" fetchpriority="low">
+<link rel="preload" as="fetch" href="/campus.dat" crossorigin="anonymous" fetchpriority="low">
+<link rel="preload" as="fetch" href="/people/cast.bin" crossorigin="anonymous" fetchpriority="low">
+<link rel="preload" as="fetch" href="/life.json" crossorigin="anonymous" fetchpriority="low">
 <meta property="og:title" content="পাইলট মাঠ">
 <meta property="og:description" content="ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের মাঠে সামাদের একটা দিন: 3D গল্প।">
 <meta property="og:type" content="website">
@@ -13,11 +31,19 @@
 </head>
 <body data-mode="wait">
 <canvas id="scene" tabindex="0" role="img" aria-label="ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের 3D দৃশ্য"></canvas>
-<div id="wait" role="status"><p>মাঠ তৈরি হচ্ছে</p><i><b></b></i></div>
+<picture id="still" aria-hidden="true"><source media="(min-aspect-ratio: 9/10)" srcset="/ui/still-wide.webp"><img src="/ui/still-tall.webp" alt=""></picture>
 <div id="labels"></div>
 
 <nav id="nav" aria-label="প্রধান মেনু"></nav>
-<div id="ui"></div>
+<!-- The start page stands here at once; main.js draws its own over it when the field is ready, and carries out what was pressed meanwhile. -->
+<div id="ui"><main class="plate home first"><h1>পাইলট মাঠ</h1><p class="told">ফেনী সরকারি পাইলট উচ্চ বিদ্যালয়ের একটা দিন, সামাদের চোখে।</p><div class="row"><button type="button" class="go" data-to="story" data-scene="0">গল্প শুরু করুন</button><button type="button" class="link wide" data-to="scenes">দৃশ্য বেছে দেখুন</button><button type="button" data-to="games">খেলুন</button><button type="button" data-to="alumni">পাইলটিয়ান বোর্ড</button></div><button type="button" class="link small" data-do="credit">Credit দেখুন</button><div id="wait" role="status"><p>মাঠ তৈরি হচ্ছে…</p><i><b></b></i></div></main></div>
+<script>
+document.getElementById('ui').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || document.body.dataset.mode !== 'wait' || window.__bad && b.dataset.to) return;
+  if (b.dataset.do) return document.getElementById('credit').showModal(); if (!b.dataset.to) return;
+  window.__go = Object.assign({}, b.dataset); this.querySelectorAll('[data-to]').forEach(function (o) { o.setAttribute('aria-pressed', o === b); }); document.querySelector('#wait p').textContent = 'মাঠ তৈরি হলেই খুলবে…';
+});
+</script>
 <p id="toast" role="status"></p>
 
 <dialog id="credit" aria-labelledby="creditTitle">
@@ -42,6 +68,6 @@
 <p id="freeHint"></p>
 <div id="stick" aria-hidden="true"><i></i></div>
 
-<script type="module" src="/src/main.js" onerror="document.getElementById('wait').innerHTML='<p>মাঠটা আনা গেল না। Internet দেখে আবার চেষ্টা করুন।</p><button onclick=&quot;location.reload()&quot;>আবার চেষ্টা</button>'"></script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

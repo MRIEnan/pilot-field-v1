@@ -29,6 +29,7 @@ export const RECIPES = {
   // Hands clapping, no voices. The draws of chance are the ones the first version took, so the sounds made after it stay the same.
   cheer: () => { for (let p = 0; p < 22; p++) { const d = .19 + rnd() * .09; rnd(); const end = 1.6 + rnd() * 1.8; for (let t = rnd() * .3; t < end; t += d * (.9 + rnd() * .2)) for (let k = 0; k <= Math.ceil(.05 * R); k++) rnd(); } return claps(42, 6, .5); },
   ping: () => { const a = new Float32Array(.7 * R); [[880, 0], [1318, .11]].forEach(([f, q]) => add(a, make(.5, t => Math.sin(TAU * f * t) * Math.exp(-9 * t) * Math.min(1, t * 200)), q, .5)); return norm(a, .5); },
+  splash: () => norm(band(make(.9, t => noise() * (Math.exp(-9 * t) + .35 * Math.exp(-4 * Math.abs(t - .25) * 3)) * Math.min(1, t * 60)), 350, 3200), .5),
   steps: () => tread(4, 2.1, 2, .5), runs: () => tread(4, 2.9, 3, .8),               // shoes on road and grass, walking and running
   ride: () => { const n = 4 * R, a = band(make(4, noise), 90, 420); for (let i = 0; i < n; i++) a[i] *= .5 + .2 * Math.sin(TAU * i / R * 1.5); const tick = band(make(.018, t => noise() * Math.exp(-260 * t)), 1800, 6500); for (let i = 0; i < 44; i++) add(a, tick, i * .0909, .35 + .2 * rnd()); const creak = make(.16, t => Math.sin(TAU * (820 * t + 500 * t * t)) * Math.sin(Math.PI * t / .16) ** 2); for (const q of [.4, 1.73, 3.07]) add(a, creak, q, .05); return loop(norm(a, .5), .3); },
   chalk: () => { const a = new Float32Array(1.6 * R), s = band(make(.13, t => noise() * Math.sin(Math.PI * t / .13)), 2200, 7000); for (let i = 0; i < 8; i++) add(a, s, i * .2 + rnd() * .04, .6 + rnd() * .4); return norm(a, .3); },
@@ -37,6 +38,9 @@ export const RECIPES = {
   fan: () => loop(norm(make(4, t => (Math.sin(TAU * 50 * t) * .4 + noise() * .16) * (.8 + .2 * Math.sin(TAU * 4.5 * t))), .25)),
   crickets: () => loop(norm(make(6, t => Math.sin(TAU * 4300 * t) * Math.max(0, Math.sin(TAU * 26 * t)) * Math.max(0, Math.sin(TAU * 1.33 * t)) ** .5 + .5 * Math.sin(TAU * 3650 * t) * Math.max(0, Math.sin(TAU * 21 * t)) * Math.max(0, Math.sin(TAU * .9 * t + 1)) ** .5), .25)),
   tune: () => norm(tune(), .7),
+  // A diesel engine's horn, and four pairs of wheels going over a rail joint. Last here, so the draws of chance above stay as they were.
+  horn: () => norm(band(make(2.1, t => { const e = Math.min(1, t * 14) * Math.min(1, (2.1 - t) * 5); let a = 0; for (const f of [277, 349, 415]) for (let k = 1; k < 7; k++) a += Math.sin(TAU * f * k * t + k) / k; return a * e; }), 180, 2600), .6),
+  rails: () => { const a = band(make(3.6, noise), 45, 300); for (let i = 0; i < a.length; i++) a[i] *= .55; const c = band(make(.09, t => noise() * Math.exp(-55 * t) + .8 * Math.sin(TAU * 92 * t) * Math.exp(-40 * t)), 60, 2200); for (let i = 0; i < 3; i++) [0, .14, .52, .66].forEach(q => add(a, c, i * 1.0 + q + .05, 1.5)); return norm(loop(a), .6); },
 };
 const LOOPS = new Set(['birds', 'street', 'fan', 'crickets', 'tune', 'steps', 'runs', 'ride']);
 
@@ -65,6 +69,11 @@ export class Sound {
   hum(v, g) {
     if (!this.engine) { if (!g) return; const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), l = c.createOscillator(), f = c.createBiquadFilter(), a = c.createGain(), b = c.createGain(); o.type = 'sawtooth'; o2.type = l.type = 'square'; f.type = 'lowpass'; a.gain.value = b.gain.value = 0; o.connect(f); o2.connect(f); f.connect(a).connect(this.out); l.connect(b).connect(a.gain); for (const q of [o, o2, l]) q.start(); this.engine = { o, o2, l, f, a, b }; }
     const { o, o2, l, f, a, b } = this.engine, t = this.ctx.currentTime, q = 38 + v * 9; o.frequency.setTargetAtTime(q, t, .12); o2.frequency.setTargetAtTime(q / 2, t, .12); l.frequency.setTargetAtTime(11 + v * 2.2, t, .1); f.frequency.setTargetAtTime(260 + v * 70, t, .1); a.gain.setTargetAtTime(g, t, .1); b.gain.setTargetAtTime(g * .45, t, .1);
+  }
+  // The train: wheels over the joints, faster with its speed v (metres a second); g how loud. Silent when g is 0.
+  rail(v, g) {
+    if (!this.track) { if (!g || !this.buf.rails) return; const s = this.ctx.createBufferSource(), a = this.ctx.createGain(); s.buffer = this.buf.rails; s.loop = true; a.gain.value = 0; s.connect(a).connect(this.back); s.start(); this.track = { s, a }; }
+    const t = this.ctx.currentTime; this.track.s.playbackRate.setTargetAtTime(Math.max(.12, v / 17), t, .2); this.track.a.gain.setTargetAtTime(g * Math.min(1, .12 + v / 9), t, .25);
   }
   quiet() { const t = this.ctx.currentTime; for (const { s, v } of this.lines) { v.gain.setTargetAtTime(0, t, .04); s.stop(t + .2); } if (this.lines.length) { this.back.gain.cancelScheduledValues(t); this.back.gain.setTargetAtTime(1, t, .3); } this.lines = []; }
   // Which backgrounds should be heard, and how loud: { birds: .5, tune: .3 }
