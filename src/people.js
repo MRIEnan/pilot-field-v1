@@ -21,9 +21,10 @@ export const ready = t => { const b = Math.sin(t * 5); return POSE({ aL: [.5, .5
 export const dive = (k, side) => POSE({ aL: [2.7, side < 0 ? .15 : .5, .1], aR: [2.7, side > 0 ? .15 : .5, .1], lL: [.2 + .4 * k, .2, .5], lR: [.1 + .3 * k, .2, .7], tilt: side * 1.38 * k, lean: .1, lift: -.1 * (1 - k), nod: -.2 });
 const mix1 = (a, b, k) => a + (b - a) * k;
 export function blend(a, b, k) {
-  if (k <= 0) return a; if (k >= 1) return b; const o = {}; for (const q in a) if (q !== 'clips') o[q] = Array.isArray(a[q]) ? a[q].map((v, i) => mix1(v, b[q][i], k)) : mix1(a[q], b[q], k);
+  if (k <= 0) return a; if (k >= 1) return b; const o = {}; for (const q in a) if (q !== 'clips' && q !== 'ik') o[q] = Array.isArray(a[q]) ? a[q].map((v, i) => mix1(v, (b[q] ?? a[q])[i], k)) : mix1(a[q], b[q] ?? a[q], k);
   // the joints of a purely captured pose mean nothing: do not let them pull the other's
   const pa = 1 - (a.clips?.reduce((s, c) => s + c[2], 0) ?? 0), pb = 1 - (b.clips?.reduce((s, c) => s + c[2], 0) ?? 0), only = pa < .01 && pb > .99 ? b : pb < .01 && pa > .99 ? a : null; if (only) for (const q of ['aL', 'aR', 'lL', 'lR', 'lean', 'twist']) o[q] = only[q];
+  if (a.ik || b.ik) o.ik = [...(a.ik ?? []).map(e => ({ ...e, w: (e.w ?? 1) * (1 - k) })), ...(b.ik ?? []).map(e => ({ ...e, w: (e.w ?? 1) * k }))];
   o.clips = [...(a.clips ?? []).map(c => [c[0], c[1], c[2] * (1 - k)]), ...(b.clips ?? []).map(c => [c[0], c[1], c[2] * k])]; return o;
 }
 
@@ -32,15 +33,20 @@ const mul = (o, a, b) => { const [ax, ay, az, aw] = a, [bx, by, bz, bw] = b; o[0
 const X = a => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)], Yq = a => [0, Math.sin(a / 2), 0, Math.cos(a / 2)], Z = a => [0, 0, Math.sin(a / 2), Math.cos(a / 2)], M = (...q) => q.reduce((a, b) => mul([0, 0, 0, 1], a, b));
 const lerpQ = (a, b, k) => { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -k : k, o = [0, 1, 2, 3].map(i => a[i] * (1 - k) + b[i] * s), l = Math.hypot(...o) || 1; return o.map(v => v / l); };
 const inv = a => [-a[0], -a[1], -a[2], a[3]], turnV = (q, v) => { const [x, y, z, w] = q, [a, b, c] = v, tx = 2 * (y * c - z * b), ty = 2 * (z * a - x * c), tz = 2 * (x * b - y * a); return [a + w * tx + y * tz - z * ty, b + w * ty + z * tx - x * tz, c + w * tz + x * ty - y * tx]; };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add3 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
+const arc = (a, b) => { a = unit(a); b = unit(b); const c = cross(a, b), w = 1 + dot3(a, b); return w < 1e-5 ? [0, 1, 0, 0] : unit([...c, w]); };                 // the shortest turn from one way to another
+const frameQ = (t, n) => { t = unit(t); n = unit(add3(n, t, -dot3(n, t))); const l = cross(t, n), m = [t[0], n[0], l[0], t[1], n[1], l[1], t[2], n[2], l[2]], T = m[0] + m[4] + m[8]; let q; if (T > 0) { const k = Math.sqrt(T + 1) * 2; q = [(m[7] - m[5]) / k, (m[2] - m[6]) / k, (m[3] - m[1]) / k, k / 4]; } else if (m[0] > m[4] && m[0] > m[8]) { const k = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2; q = [k / 4, (m[1] + m[3]) / k, (m[2] + m[6]) / k, (m[7] - m[5]) / k]; } else if (m[4] > m[8]) { const k = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2; q = [(m[1] + m[3]) / k, k / 4, (m[5] + m[7]) / k, (m[2] - m[6]) / k]; } else { const k = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2; q = [(m[2] + m[6]) / k, (m[5] + m[7]) / k, k / 4, (m[3] - m[1]) / k]; } return unit(q); };
+const handOff = (fr, part) => part === 'wrist' ? [0, 0, 0] : part === 'grip' ? fr.c : [0, 1, 2].map(j => part === 'pinch' ? fr.t[j] * fr.r / .17 * .74 + fr.n[j] * (fr.h0 + .02) : part === 'tip' ? fr.t[j] * fr.r / .17 * .96 + fr.n[j] * fr.h0 * .6 : fr.t[j] * fr.d0 + fr.n[j] * fr.h0);
 const PAR = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 0, 10, 11, 12, 3, 14, 15, 16, 0, 18, 19, 20], NB = 22, W = 74, FACES = { uniform: ['boy1', 'boy2', 'tuhin', 'rafi', 'nayan', 'samad'], kit: ['boy1', 'boy2', 'tuhin', 'nayan', 'rafi', 'samad'], tee: ['boy1', 'boy2', 'tuhin', 'nayan'], long: ['seller', 'grown', 'sir', 'rafi', 'tuhin', 'nayan'], lungi: ['seller'] };
 
 const VERT = `attribute vec4 aJ, aW, aK, aG, aGn; attribute float iRow; uniform highp sampler2D bones; varying vec4 vK; varying vec2 vU; varying float vY; varying vec3 vTop, vBot, vSkin, vHair, vShoe, vSock;
   mat4 boneAt( float j ) { int y = int( iRow + .5 ), x = int( j + .5 ) * 3; vec4 a = texelFetch( bones, ivec2( x, y ), 0 ), b = texelFetch( bones, ivec2( x + 1, y ), 0 ), c = texelFetch( bones, ivec2( x + 2, y ), 0 ); return mat4( a.x, b.x, c.x, 0., a.y, b.y, c.y, 0., a.z, b.z, c.z, 0., a.w, b.w, c.w, 1. ); }
-  mat4 skinM() { return boneAt( aJ.x ) * aW.x + boneAt( aJ.y ) * aW.y + boneAt( aJ.z ) * aW.z + boneAt( aJ.w ) * aW.w; }
+  varying vec4 vMud; mat4 skinM() { return boneAt( aJ.x ) * aW.x + boneAt( aJ.y ) * aW.y + boneAt( aJ.z ) * aW.z + boneAt( aJ.w ) * aW.w; }
   float fist() { return texelFetch( bones, ivec2( position.x < 0. ? 66 : 67, int( iRow + .5 ) ), 0 ).a * aG.w; }                 // how far this hand is closed
   vec3 handAt() { return mix( position, aG.xyz, fist() ); } vec3 handN() { return mix( normal, aGn.xyz, fist() ); }`;
-const PASS = `vK = aK; vU = uv; vY = position.y * 2.048; { int y = int( iRow + .5 ); vTop = texelFetch( bones, ivec2( 66, y ), 0 ).rgb; vBot = texelFetch( bones, ivec2( 67, y ), 0 ).rgb; vSkin = texelFetch( bones, ivec2( 68, y ), 0 ).rgb; vHair = texelFetch( bones, ivec2( 69, y ), 0 ).rgb; vShoe = texelFetch( bones, ivec2( 70, y ), 0 ).rgb; vSock = texelFetch( bones, ivec2( 71, y ), 0 ).rgb; }`;
-const FRAG = `precision highp sampler2DArray; uniform sampler2DArray skins, bumps; varying vec4 vK; varying vec2 vU; varying float vY; varying vec3 vTop, vBot, vSkin, vHair, vShoe, vSock; float kind;`;
+const PASS = `vK = aK; vU = uv; vY = position.y * 2.048; { int y = int( iRow + .5 ); vTop = texelFetch( bones, ivec2( 66, y ), 0 ).rgb; vBot = texelFetch( bones, ivec2( 67, y ), 0 ).rgb; vSkin = texelFetch( bones, ivec2( 68, y ), 0 ).rgb; vHair = texelFetch( bones, ivec2( 69, y ), 0 ).rgb; vShoe = texelFetch( bones, ivec2( 70, y ), 0 ).rgb; vSock = texelFetch( bones, ivec2( 71, y ), 0 ).rgb; vMud = vec4( position * 2.048, texelFetch( bones, ivec2( 68, y ), 0 ).a ); }`;
+const FRAG = `precision highp sampler2DArray; uniform sampler2DArray skins, bumps; varying vec4 vK; varying vec2 vU; varying float vY; varying vec3 vTop, vBot, vSkin, vHair, vShoe, vSock; float kind; varying vec4 vMud;
+  float mudH( vec3 q ) { return fract( sin( dot( q, vec3( 12.9, 78.2, 37.7 ) ) ) * 43758.5 ); } float mudN( vec3 q ) { vec3 i = floor( q ), f = fract( q ); f = f * f * ( 3. - 2. * f ); vec2 e = vec2( 0., 1. ); return mix( mix( mix( mudH( i ), mudH( i + e.yxx ), f.x ), mix( mudH( i + e.xyx ), mudH( i + e.yyx ), f.x ), f.y ), mix( mix( mudH( i + e.xxy ), mudH( i + e.yxy ), f.x ), mix( mudH( i + e.xyy ), mudH( i + e.yyy ), f.x ), f.y ), f.z ); }`;
 
 // For each hand: the same vertices with the fingers rolled round a stick across the palm, kept beside the open hand.
 function grips(man, joints) {
@@ -80,7 +86,7 @@ export class Crowd {
           else if ( kind < 2.5 ) { dye = vShoe; if ( vK.w > .5 && vY > .115 ) { tx.rgb = vec3( .75 ); dye = vSock; } } else if ( kind < 3.5 ) { dye = vHair; tx.rgb = min( tx.rgb, vec3( .085 ) ); cut = clamp( ( cut - .4 ) / max( fwidth( cut ) * 1.6, .12 ) + .5, 0., 1. ); }
           else if ( kind < 5.5 ) cut = smoothstep( .3, .75, cut );
           else if ( kind > 7.5 ) { tx.rgb = vec3( .8 ); dye = vTop; cut = 1.; }
-          if ( kind > 2.5 && kind < 3.5 ) cut = step( .5, cut ); if ( cut < .06 ) discard; diffuseColor = vec4( tx.rgb * dye, cut );`)
+          if ( kind > 2.5 && kind < 3.5 ) cut = step( .5, cut ); if ( cut < .06 ) discard; diffuseColor = vec4( tx.rgb * dye, cut ); if ( vMud.w > .001 ) { float m = mudN( vMud.xyz * 5.5 ) * .6 + mudN( vMud.xyz * 17. ) * .28 + mudN( vMud.xyz * 48. ) * .12; float e = 1. - vMud.w * ( kind > 2.5 ? .55 : 1. ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .125, .082, .045 ) * ( .75 + .6 * mudN( vMud.xyz * 30. ) ), .92 * smoothstep( e - .03, e + .05, m ) ); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kind < .5 ? mix( .62, .46, smoothstep( .1, .3, tx.r ) ) : kind < 1.5 ? .93 : kind < 2.5 ? .7 : kind < 3.5 ? .66 : kind > 5.5 && kind < 6.5 ? .06 : .88;')
         .replace('#include <normal_fragment_maps>', `if ( vK.z > .5 ) { vec3 mn = texture( bumps, vec3( vU, floor( vK.z - .5 ) ) ).xyz * 2. - 1.; mn.xy *= kind < 2.5 ? 1.05 : .8; vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ); vec2 s0 = dFdx( vU ), s1 = dFdy( vU ); s0.y = - s0.y; s1.y = - s1.y; vec3 q1p = cross( q1, normal ), q0p = cross( normal, q0 ), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dt = max( dot( T, T ), dot( B, B ) ); if ( dt > 0. ) normal = normalize( mat3( T * inversesqrt( dt ), B * inversesqrt( dt ), normal ) * mn ); }`)
         .replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0
@@ -124,6 +130,8 @@ export class Crowd {
   // Takes the right arm of the last one drawn away, where a real one is put in its place.
   armless() { const st = this.data.length / this.max, o = (this.n - 1) * st, p = this.joint(15); for (const b of [15, 16, 17]) for (let r = 0; r < 3; r++) { const k = o + b * 12 + r * 4; this.data[k] = this.data[k + 1] = this.data[k + 2] = 0; this.data[k + 3] = p[r]; } }
   joint(i) { const { p, dy, sc, x, y, z, face, q } = this.last, v = turnV(M(Yq(-face * D), Z(-q.tilt)), [p[i][0], p[i][1] + dy, p[i][2]]); return [x + sc * v[0], y + sc * v[1], z + sc * v[2]]; }
+  // Where a point fixed to a bone is on the figure posed last: off is measured from the joint, on the body at rest.
+  spot(i, off) { const { sc, face, q } = this.last, v = turnV(M(Yq(-face * D), Z(-q.tilt), this.R[i]), off); return this.joint(i).map((a, j) => a + sc * v[j]); }
   // Middle of the closed hand of the figure drawn last (0 left, 1 right): the point, then the ways a held stick, the fingers and the palm point.
   hold(k) { const { sc, face, q, m, hand } = this.last, w = m.fr[k], Q = M(Yq(-face * D), Z(-q.tilt), hand[k]), j = this.joint(k ? 17 : 9), c = turnV(Q, w.c); return { at: j.map((v, i) => v + sc * c[i]), l: turnV(Q, w.l), t: turnV(Q, w.t), n: turnV(Q, w.n) }; }
   // Bends the right arm of a figure until its hand is at a point: aR of q is changed little by little, a few times a frame.
@@ -135,6 +143,23 @@ export class Crowd {
       for (let j = 0; j < 3; j++) A[j] += Math.max(-.35, Math.min(.35, det(G.map((row, i) => row.map((v, k) => k === j ? h[i] : v))) / D0)); A[0] = Math.max(-.4, Math.min(2.9, A[0])); A[1] = Math.max(-.9, Math.min(1.5, A[1])); A[2] = Math.max(.05, Math.min(2.4, A[2]));
     }
     const off = Math.hypot(...at()); this.dry = false; this.n = n; return off;
+  }
+  // Where a part of a hand really is on the figure drawn last (0 left, 1 right), named as in limb().
+  touch(k, part = 'palm') { const { sc, face, q, m, hand } = this.last, v = turnV(M(Yq(-face * D), Z(-q.tilt), hand[k]), handOff(m.fr[k], part)); return this.joint(k ? 17 : 9).map((a, i) => a + sc * v[i]); }
+  // Puts a hand or a foot exactly at a place, after everything else has been posed. e: b = first bone of the limb (7, 15 arms; 10, 18 legs), to = the place in the world,
+  // w = how much, part = 'palm' | 'grip' | 'tip' | 'wrist' of the hand, or the middle of the foot; t, n = the ways the fingers and the palm are to point; pole = the way the elbow or knee is to point.
+  limb(e, m, R, p, dy, sc, x, y, z, root) {
+    const w = e.w ?? 1; if (w <= .001) return; const i = e.b, back = inv(root), leg = i === 10 || i === 18, W0 = v => turnV(back, v), H = i + 2, J = m.J, A = p[i], fr = leg ? null : m.fr[i === 15 ? 1 : 0], T0 = W0([(e.to[0] - x) / sc, (e.to[1] - y) / sc, (e.to[2] - z) / sc]); T0[1] -= dy;
+    const l1 = Math.hypot(...sub(J[i + 1], J[i])), l2 = Math.hypot(...sub(J[H], J[i + 1])), was = R[H].slice(); let hand = null;
+    if (!leg && (e.t || e.n)) { const t = e.t ? W0(e.t) : turnV(R[H], fr.t), n = e.n ? W0(e.n) : turnV(R[H], fr.n), q = e.t || !e.n ? frameQ(t, n) : (() => { const nn = unit(n); return frameQ(add3(t, nn, -dot3(t, nn)), nn); })(); hand = lerpQ(was, M(q, inv(frameQ(fr.t, fr.n))), w); }
+    const part = e.part ?? 'palm', off = leg ? (part === 'ankle' ? [0, 0, 0] : sub(J[H + 1], J[H]).map(v => v * .5)) : handOff(fr, part);
+    for (let n = 0; n < (hand ? 1 : 3); n++) {                    // the hand turns with the forearm unless told how to lie: a few rounds settle it
+      const Q = hand ?? R[H], o = turnV(Q, off), now = add3(p[H], turnV(R[H], off)), goal = n ? T0 : now.map((v, j) => v + (T0[j] - v) * w); if (!n) this.goal = goal; const to = sub(this.goal, o), d0 = sub(to, A), len = Math.hypot(...d0), d = Math.min(l1 + l2 - .002, Math.max(Math.abs(l1 - l2) + .01, len)), u = unit(d0);
+      let k = sub(p[i + 1], A); if (e.pole) k = add3(unit(k).map(v => v * (1 - w)), unit(W0(e.pole)), w); k = add3(k, u, -dot3(k, u)); k = Math.hypot(...k) < 1e-4 ? [0, 0, leg ? -1 : 1] : unit(k);
+      const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), s = Math.sqrt(Math.max(0, 1 - c * c)), B = [0, 1, 2].map(j => A[j] + l1 * (u[j] * c + k[j] * s)), C = add3(A, u, d), q1 = arc(sub(p[i + 1], A), sub(B, A)), q2 = M(arc(turnV(q1, sub(p[H], p[i + 1])), sub(C, B)), q1);
+      R[i] = M(q1, R[i]); R[i + 1] = M(q2, R[i + 1]); if (!hand && !e.flat) R[H] = M(q2, R[H]); p[i + 1] = B; p[H] = C; if (leg) { const a = J[H + 1], v = turnV(R[H], sub(a, J[H])); if (!e.flat) R[H + 1] = M(q2, R[H + 1]); p[H + 1] = add3(C, v); }
+    }
+    if (hand) { const ax = unit(sub(p[H], p[i + 1])), rel = M(hand, inv(M(R[i + 1], inv(this.ease[i + 1]), this.ease[H]))), a = 2 * Math.atan2(rel[0] * ax[0] + rel[1] * ax[1] + rel[2] * ax[2], rel[3]), b = (a + 3 * Math.PI) % (2 * Math.PI) - Math.PI, h = Math.max(-1.1, Math.min(1.1, b * .5)); R[i + 1] = M([ax[0] * Math.sin(h / 2), ax[1] * Math.sin(h / 2), ax[2] * Math.sin(h / 2), Math.cos(h / 2)], R[i + 1]); R[H] = hand; }
   }
   // who: looks; q: pose; face: compass bearing in degrees.
   draw(who, q, x, y, z, face) {
@@ -152,6 +177,7 @@ export class Crowd {
     for (let i = 1; i < NB; i++) { const a = PAR[i], v = turnV(R[a], [J[i][0] - J[a][0], J[i][1] - J[a][1], J[i][2] - J[a][2]]); p[i] = [p[a][0] + v[0], p[a][1] + v[1], p[a][2] + v[2]]; }
     let low = 9, dy = 0; for (const [f, t] of [[12, 0], [20, 1]]) { const a = J[f]; for (const [bx, bz] of [[a[0], a[2] + .06], [m.toe[t][0], m.toe[t][2]]]) low = Math.min(low, p[f][1] + turnV(R[f], [bx - a[0], -a[1], bz - a[2]])[1]); }
     const upright = own > .99 && !q.pitch && q.lift <= 0 && q.lift > -.3, still = wc > .5 && q.clips.every(c => c[2] < .01 || c[0] === 'idle' || c[0] === 'kick'); if (Math.abs(q.tilt) < .4 && (low < 0 || upright || still)) dy = -low; if (q.seat) dy = q.seat - p[0][1];
+    if (q.ik) { const root = M(Yq(-face * D), Z(-q.tilt)); for (const e of q.ik) this.limb(e, m, R, p, dy, sc, x, y, z, root); }
     this.last = { p, dy, sc, x, y, z, face, q, m, hand: [R[9].slice(), R[17].slice()] };
     if (this.dry) return;
     // colours and matrices
@@ -160,7 +186,7 @@ export class Crowd {
       const G = mul([0, 0, 0, 1], root, R[i]), [a, b, c, w] = G, r0 = 1 - 2 * (b * b + c * c), r1 = 2 * (a * b - c * w), r2 = 2 * (a * c + b * w), r3 = 2 * (a * b + c * w), r4 = 1 - 2 * (a * a + c * c), r5 = 2 * (b * c - a * w), r6 = 2 * (a * c - b * w), r7 = 2 * (b * c + a * w), r8 = 1 - 2 * (a * a + b * b), jx = J[i][0], jy = J[i][1] + fl, jz = J[i][2], v = turnV(root, [p[i][0], p[i][1] + dy, p[i][2]]);
       d[o++] = r0 * sc; d[o++] = r1 * sc; d[o++] = r2 * sc; d[o++] = x + sc * (v[0] - (r0 * jx + r1 * jy + r2 * jz)); d[o++] = r3 * sc; d[o++] = r4 * sc; d[o++] = r5 * sc; d[o++] = y + sc * (v[1] - (r3 * jx + r4 * jy + r5 * jz)); d[o++] = r6 * sc; d[o++] = r7 * sc; d[o++] = r8 * sc; d[o++] = z + sc * (v[2] - (r6 * jx + r7 * jy + r8 * jz));
     }
-    const put = c => { d[o++] = c[0]; d[o++] = c[1]; d[o++] = c[2]; d[o++] = 1; }, sk = this.color(who.skin ?? SKIN[0]), hr = this.color(who.hair ?? '#15110f'); put(this.color(who.top ?? WHITE)); d[o - 1] = q.grip?.[0] ?? 0; put(this.color(who.bottom ?? WHITE)); d[o - 1] = q.grip?.[1] ?? 0; put(sk.map((v, i) => mix1(1, Math.min(1.8, v / this.ref[i]), .85))); put(hr.map(v => v * 11)); put(this.color(who.shoe ?? (m.fit === 'uniform' ? '#e4e4e0' : m.fit === 'kit' ? '#2a2c30' : '#33271f'))); put(this.color(who.sock ?? '#ddd'));
+    const put = c => { d[o++] = c[0]; d[o++] = c[1]; d[o++] = c[2]; d[o++] = 1; }, sk = this.color(who.skin ?? SKIN[0]), hr = this.color(who.hair ?? '#15110f'); put(this.color(who.top ?? WHITE)); d[o - 1] = q.grip?.[0] ?? 0; put(this.color(who.bottom ?? WHITE)); d[o - 1] = q.grip?.[1] ?? 0; put(sk.map((v, i) => mix1(1, Math.min(1.8, v / this.ref[i]), .85))); d[o - 1] = who.mud ?? 0; put(hr.map(v => v * 11)); put(this.color(who.shoe ?? (m.fit === 'uniform' ? '#e4e4e0' : m.fit === 'kit' ? '#2a2c30' : '#33271f'))); put(this.color(who.sock ?? '#ddd'));
     const cam = this.camera, dist = Math.hypot(x - cam.position.x, y + .8 - cam.position.y, z - cam.position.z) * Math.tan(cam.fov * D / 2) / .36, lod = dist < 8.5 && this.near < 14 ? (this.near++, 0) : dist < 30 ? 1 : 2, add = (g, r) => { g.attributes.iRow.array[g.instanceCount++] = r; }; add(m.lod[lod].geometry, row);
     if (who.bag && this.n < this.max) { const r2 = this.n++, a = row * W * 4, b = r2 * W * 4; d.copyWithin(b, a, a + W * 4); const c = this.color(who.bag); d[b + 264] = c[0]; d[b + 265] = c[1]; d[b + 266] = c[2]; d[b + 267] = d[b + 271] = 0; add(this.bag.geometry, r2); }
   }

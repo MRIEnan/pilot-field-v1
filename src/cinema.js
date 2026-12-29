@@ -1,0 +1,14 @@
+// The five views of the field. Each: seconds, the hour, and the camera at k (0..1): x y z, the point looked at, the angle.
+const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k, ease = k => { k = cl(k); return k * k * (3 - 2 * k); }, soft = k => .35 * k + .65 * ease(k);
+// Smooth through keys [at, ...values].
+const through = K => k => { k = soft(k); let i = 0; while (i < K.length - 2 && k > K[i + 1][0]) i++; const a = K[Math.max(0, i - 1)], b = K[i], c = K[i + 1], d = K[Math.min(K.length - 1, i + 2)], h = c[0] - b[0], u = cl((k - b[0]) / h), u2 = u * u, u3 = u2 * u; return b.slice(1).map((v, j) => { const p = (c[j + 1] - a[j + 1]) / (c[0] - a[0] || 1) * h, q = (d[j + 1] - b[j + 1]) / (d[0] - b[0] || 1) * h; return (2 * u3 - 3 * u2 + 1) * v + (u3 - 2 * u2 + u) * p + (3 * u2 - 2 * u3) * c[j + 1] + (u3 - u2) * q; }); };
+export const VIEWS = [
+  { id: 'reveal', name: 'দীঘি পেরিয়ে মাঠ', d: 9, mood: 'morning', haze: k => mix(1, .3, ease(k * 1.4)), cam: through([[0, -188, 3, 34, -60, 9, 4, 46], [.4, -128, 6, 22, -30, 8, -2, 46], [.68, -92, 26, 14, 5, 3, -5, 45], [1, -72, 46, 70, 14, 0, -8, 44]]) },
+  { id: 'fpv', name: 'গেট দিয়ে মাঠে', d: 9, mood: 'noon', r: 70, cam: through([[0, -59.4, 2.7, -66, -55, 2.3, -44, 66], [.2, -57, 2.4, -44, -52, 2.2, -26, 66], [.34, -53.6, 2.3, -26.5, -36, 1.8, -21, 68], [.46, -41, 2, -21.5, -14, 1.4, -14, 68], [.74, 18, 2.4, -9, 60, 2.6, -12, 66], [.87, 48, 9, -12, 78, 9, -15, 64], [1, 66, 27, -14, 110, 20, -22, 62]]) },
+  { id: 'orbit', name: 'মাঠ ঘিরে চক্কর', d: 9, mood: 'match', cam: k => { const a = 2.98 - 1.05 * soft(k); return [16 + Math.cos(a) * 96, mix(24, 38, k), -4 + Math.sin(a) * 92, 16, 0, -8, 44]; } },
+  { id: 'lapse', name: 'বিকেল থেকে রাত', d: 9, mood: 'match', hours: [[0, 'match'], [.5, 'dusk'], [.62, 'dusk'], [1, 'night']], cam: through([[0, -30, 15, 27, 34, 3, -28, 50], [1, -24, 19, 30, 36, 4, -26, 48]]) },
+  { id: 'crane', name: 'সামাদ থেকে আকাশে', d: 9, mood: 'dusk', samad: true, haze: () => .55, cam: through([[0, 22.6, 1.7, .4, 27.6, 1.25, -4.2, 40], [.22, 21, 2.6, 2, 27, 1.2, -5, 42], [.55, -14, 26, 24, 12, 0, -5, 46], [1, -62, 104, 78, 16, 0, -10, 48]]) },
+];
+// The light between two named hours, k: 0..1 through the view.
+const LIT = { dusk: .35, night: 1 }, bl = (a, b, k) => Array.isArray(a) ? a.map((v, i) => bl(v, b[i], k)) : typeof a === 'number' ? mix(a, b, k) : a;
+export function between(M, H, k) { let i = 0; while (i < H.length - 2 && k > H[i + 1][0]) i++; const [a, A] = H[i], [b, B] = H[i + 1], u = cl((k - a) / (b - a)), o = {}; for (const q in M[A]) o[q] = bl(M[A][q], M[B][q], u); if (B === 'night') { o.sun = [M.dusk.sun[0], mix(8, 2, u), o.sun[2], 5 * (1 - u) ** 2.2]; o.exposure = mix(.3, 1.4, u ** 2.5); } return [o, mix(LIT[A] || 0, LIT[B] || 0, u)]; }

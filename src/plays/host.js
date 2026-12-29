@@ -17,7 +17,7 @@ export function buildPlays(c) {
   const set = (id, text) => { const el = document.querySelector(`#ui [data-hud="${id}"]`); if (el && el.dataset.t !== text) { el.dataset.t = text; el.textContent = text; el.hidden = !text; } };
   let toned = null; const texts = {}, env = {
     tone: 0,
-    THREE, world, crowd, camera, story, keys, joy, held, BN, act, P, NAMES, scene: c.scene, canvas: renderer.domElement, renderer, touch: c.touch, sound: c.play, cut: c.cut, record: c.record, bed: c.bed, shootCam: c.shootCam, view: { yaw: 0, pitch: 0 }, get room() { return room; }, get live() { return live && !over; },
+    THREE, world, crowd, camera, story, keys, joy, held, BN, act, P, NAMES, scene: c.scene, canvas: renderer.domElement, renderer, touch: c.touch, sound: c.play, cut: c.cut, hum: c.hum, record: c.record, bed: c.bed, shootCam: c.shootCam, view: { yaw: 0, pitch: 0 }, get room() { return room; }, get live() { return live && !over; },
     boy: i => boys[i] ??= { skin: SKIN[Math.floor(rnd(i + 300) * 5)], h: .85 + rnd(i + 300.5) * .13, seed: rnd(i + 300.2), ...(i < 4 ? { face: ['samad', 'rafi', 'tuhin', 'nayan'][i] } : {}) },
     // Text on the screen that changes while a finger may be on a button: the button itself is left alone.
     hud(id, text) { text = String(text ?? ''); if (texts[id] === text) return; texts[id] = text; set(id, text); }, pill: id => `<span class="pill" data-hud="${id}" data-t="${texts[id] ?? ''}" ${texts[id] ? '' : 'hidden'}>${texts[id] ?? ''}</span>`, say: (text, who = '') => { env.hud('who', who); env.hud('cap', text); }, tall: () => camera.aspect < 1, cap: () => `<p class="say"><b data-hud="who" ${texts.who ? '' : 'hidden'}>${texts.who ?? ''}</b><span data-hud="cap" ${texts.cap ? '' : 'hidden'}>${texts.cap ?? ''}</span></p>`,

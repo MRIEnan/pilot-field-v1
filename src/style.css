@@ -195,3 +195,8 @@ body:has(#ui .acts) #stick { display: none !important; }
 .keys { line-height: 1.9; }
 @media (max-width: 560px) and (orientation: portrait) { [data-screen=alumni] #ui > .top { flex-wrap: wrap; } [data-screen=alumni] .top > .x { display: none; } [data-screen=alumni] .top > .side { flex-basis: 100%; display: flex; gap: 8px; } [data-screen=alumni] .top > .side button { width: auto; } }
 @media (max-height: 520px) and (orientation: landscape) { [data-screen=story] #toast { top: auto; bottom: 74px; } .touch.stick #ui:has(.sneak) .bottom.mid:has(+ .bottom) { left: 144px; right: 264px; } }
+
+#ui .sneak .two { align-items: center; }
+/* Sir's words and the pointer to his Honda in the escape */
+#chase { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; } #chase > div { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-weight: 600; } #chase > [hidden] { display: none; } #chase svg { width: 44px; height: 44px; display: block; } #chase .in svg { display: none; } #chase .arrow path { fill: #fff; } #chase .shout path, #chase .arrow.near path { fill: #e2513a; }
+#chase .shout { text-wrap: balance; width: max-content; max-width: min(300px, 62vw); font-size: 19px; } #chase .shout span { background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 14px; padding: 3px 14px; text-align: center; } .pill.hot { background: var(--brick, #8a3427); color: #fff; } body:not([data-mode=game]) #chase { display: none; }

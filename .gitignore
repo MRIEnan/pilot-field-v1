@@ -10,12 +10,15 @@ dist/
 /blender/
 /photos/
 /reel/
+/facebook/
 /story/
 /tools/
 /voice/raw/
 /voice/samples/
 /voice/*.mp4
 /voice/build.py
+/voice/reels/
+/voice/reels.py
 # Songs need the owners' permission before they can be put online.
 /music/
 # Map working data: the site reads the finished copies in public/.

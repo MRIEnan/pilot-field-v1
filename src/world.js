@@ -180,6 +180,7 @@ export async function loadWorld(renderer, scene, low, progress) {
     ground(x, z) { const k = at(x, z); return k < 0 ? .1 : Math.max(hts[k] / 100 + .007, .02); },
     blocked(x, z) {
       { const u = x - 54.1, v = z + 53.4, a = .9865 * u - .1638 * v, o = .1638 * u + .9865 * v; if (a < -10.5 && a > -19.6 && o > 3.6 && o < 4.5 - .3 * (a + 10.5) && o < 6.3) return true; } // the wedge between the red wall and the planters, a dead end
+      { const u = x - 43, v = z + 71; if (Math.abs(.9985 * u - .0572 * v) < 3.75 && Math.abs(.0572 * u + .9985 * v) < 5.25) return true; }           // the yellow shed with arches behind the school
       if (x < -95.9 + .205 * z || Math.hypot(x - 12, z) > 136 || (x > 95 && z < 9 - .19 * Math.max(0, x - 105) && z > -56 - .15 * (x - 96))) return true;               // ponds and the edge of the walk
       for (const [a, b] of [[0, 0], [.28, 0], [-.28, 0], [0, .28], [0, -.28]]) { const k = at(x + a, z + b); if (k < 0 || bits[k >> 3] >> (k & 7) & 1) return true; } return false;
     },

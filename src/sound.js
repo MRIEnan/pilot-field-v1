@@ -61,6 +61,11 @@ export class Sound {
   cut(id, [from, len], pan = 0, rate = 1, g = 1) { const b = this.said[id]; if (!b) return false; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g; p.pan.value = pan; s.connect(v).connect(p).connect(this.out); s.start(0, from, len); this.lines.push({ s, v }); s.onended = () => { this.lines = this.lines.filter(l => l.s !== s); }; return true; }
   // A song from a file joins the backgrounds, so speech lowers it too. It is fetched only when first wanted.
   song(el, g, slow = .35) { el.via ??= (() => { const v = this.ctx.createGain(); v.gain.value = 0; this.ctx.createMediaElementSource(el).connect(v).connect(this.back); return v; })(); el.via.gain.setTargetAtTime(g, this.ctx.currentTime, slow); }
+  // The engine of a motorbike: v is its speed in metres a second, g how loud. Silent when g is 0.
+  hum(v, g) {
+    if (!this.engine) { if (!g) return; const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), l = c.createOscillator(), f = c.createBiquadFilter(), a = c.createGain(), b = c.createGain(); o.type = 'sawtooth'; o2.type = l.type = 'square'; f.type = 'lowpass'; a.gain.value = b.gain.value = 0; o.connect(f); o2.connect(f); f.connect(a).connect(this.out); l.connect(b).connect(a.gain); for (const q of [o, o2, l]) q.start(); this.engine = { o, o2, l, f, a, b }; }
+    const { o, o2, l, f, a, b } = this.engine, t = this.ctx.currentTime, q = 38 + v * 9; o.frequency.setTargetAtTime(q, t, .12); o2.frequency.setTargetAtTime(q / 2, t, .12); l.frequency.setTargetAtTime(11 + v * 2.2, t, .1); f.frequency.setTargetAtTime(260 + v * 70, t, .1); a.gain.setTargetAtTime(g, t, .1); b.gain.setTargetAtTime(g * .45, t, .1);
+  }
   quiet() { const t = this.ctx.currentTime; for (const { s, v } of this.lines) { v.gain.setTargetAtTime(0, t, .04); s.stop(t + .2); } if (this.lines.length) { this.back.gain.cancelScheduledValues(t); this.back.gain.setTargetAtTime(1, t, .3); } this.lines = []; }
   // Which backgrounds should be heard, and how loud: { birds: .5, tune: .3 }
   bed(want, when = this.ctx.currentTime, fade = 1.1) {

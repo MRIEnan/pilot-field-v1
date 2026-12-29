@@ -1,7 +1,7 @@
 // One day of Samad's, shot by shot. Everything is a function of the shot's own time, so it can be paused, skipped and filmed.
 import * as THREE from 'three';
 import { hall, dress } from './world.js';
-import { SKIN, WHITE, POSE, stand, atten, sit, talk, eat, cheer, kick, ready, stride, blend, mover, bearing } from './people.js';
+import { SKIN, WHITE, POSE, stand, atten, sit, talk, eat, cheer, kick, ready, stride, blend, mover, bearing } from './people.js'; import { ring, beat } from './ringer.js';
 import { buildStall } from './stall.js';
 import LINES from '../voice/lines.json';
 import { GOAL, SX, SZ, SAMAD as S0, KEEPER, kit } from './pitch.js';
@@ -67,13 +67,7 @@ export function buildStory(world, crowd, scene) {
     [['#5b7fa3', 52.6, -50.2], ['#d9d6cb', 54.4, -50.6], ['#3f5a4a', 56, -50.9], ['#a8a08c', 61, -51.9], ['#7d5b52', 62.6, -52.2]].forEach(([c, x, z], i) => put({ ...SIR, top: c, skin: SKIN[i % 5] }, atten(), x, z, 170)); put(PEON, POSE({ aL: [1.5 + .5 * Math.sin(t * 4), .1, .7], aR: [1.5 - .5 * Math.sin(t * 4), .1, .7], nod: -.3 }), 59, -51.5, 350, .5);
   }
   // Administrative building: x along the front from the west end, o outward. The peon rings the plate by hand on the first-floor verandah.
-  const RING = { left: [1.3, .1, .55], hit: [.92, -.03, .5], back: [.78, .3, 1.05] }, v1 = new THREE.Vector3();
-  function ringer(t) {
-    const on = cl((t - .5) * 3), beat = Math.sin((t - .6) / .3 * Math.PI * 2 + 1.6), k = Math.max(0, beat) * on, [x, y, z] = AD(9.6, -.62, 3.95), f = 170.6 * D, fx = Math.sin(f), fz = -Math.cos(f), rx = -fz, rz = fx;
-    const beat01 = k * k * (3 - 2 * k), A = RING; crowd.draw(PEON, POSE({ aL: A.left, aR: A.back.map((v, i) => mix(v, A.hit[i], beat01)), nod: -.02, turn: -.12, sup: 0, grip: [1, 1] }), x, y, z, 170.6);
-    const L = crowd.hold(0), H = crowd.hold(1), sw = .16 * on * Math.exp(-3 * (((t - .6) % .3 + .3) % .3)) * Math.sin(t * 21), B = held.bell, w = held.mallet; B.visible = w.visible = true; B.position.set(...L.at); B.rotation.set(sw, Math.PI - f, 0);
-    const to = bv.set(L.at[0] + fx * .045 + rx * .03, L.at[1] - .27, L.at[2] + fz * .045 + rz * .03).sub(v1.set(...H.at)); if (k < 1) to.addScaledVector(up, .16 * (1 - beat01)); w.position.set(...H.at); w.quaternion.setFromUnitVectors(up, to.normalize());
-  }
+  const ringer = t => ring(crowd, held, PEON, AD(9.6, -.62, 3.95), 136, beat(t - .6));
   function lesson(t, write, watch, joke, hand = 0, pen = 0) {
     let n = 0; for (const x of [13.2, 15.35, 17.5, 19.65]) for (const o of [-3.35, -4, -4.65, -6.15, -6.8, -7.45]) { n++; const sam = x === 17.5 && o === -3.35, raf = x === 17.5 && o === -4, nay = x === 15.35 && o === -4; let q = sit(t, rnd(n)); if (nay && hand) { q.aR = [mix(.68, 2.75, hand), mix(0, .12, hand), mix(1, .15, hand)]; q.nod = -.1 * hand; } if (sam && pen) { q.nod = .02 + .3 * pen; q.aR = [.7, 0, 1.05 + .05 * pen * Math.sin(t * 7)]; } if (sam) { q.turn = .1 + 1.15 * watch; q.nod = .02 + .3 * pen; } else if (joke > 0) { q = blend(q, sit(t, rnd(n)), 0); q.turn = Math.max(-1, Math.min(1, (17.5 - x) * -.1)) + (o < -3.4 ? .9 * joke * (x >= 17.5 ? 1 : .5) : 0); q.lean += .06 * Math.sin(t * 11 + n) * joke; q.nod = -.05; } inHall(sam ? S : raf ? Rf : nay ? Ny : boy(80 + n), q, x, o, 260); }
     const wr = Math.sin(t * 6); inHall(SIR, blend(POSE({ aR: [1.95 + .12 * wr, .1, .55 + .15 * Math.cos(t * 5)], aL: [.1, .1, .3], nod: -.12 }), POSE({ aR: [1.35, .12, .25], aL: [.2, .1, .5], turn: 0 }), write ? 0 : 1), 24.25 - (write ? 0 : .5), write ? -6.6 + .0 + cl(t / 7) * 2.6 : -4.9, write ? 260 : 80, .51);

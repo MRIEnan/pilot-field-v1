@@ -7,7 +7,7 @@ import { buildNana } from './nana.js';
 import { buildGames } from './games.js';
 import { buildLife } from './life.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadWorld, MOODS, U } from './world.js';
+import { loadWorld, MOODS, U } from './world.js'; import { VIEWS, between } from './cinema.js';
 import { Crowd, loadCast, stand, stride, blend, mover } from './people.js';
 import { buildStory, SAMAD } from './story.js';
 import { buildBall } from './ball.js';
@@ -200,13 +200,15 @@ document.addEventListener('fullscreenchange', () => ui?.draw()); let rest = 0; c
 // ---- buttons, keys, pointers
 let names = true; $('#labels').classList.add('on');
 function setPaused(on) { paused = on; tape.play(!on && mode === 'story'); if (!on && waits) return; hush(on); if (sound) on ? sound.ctx.suspend() : sound.ctx.resume(); }
-function goHome() { if (paused) setPaused(false); if (mode === 'home' && !body.classList.contains('gate')) return; body.classList.remove('gate'); setMode('home'); homeMood(); }
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); let reel = null;   // the cinematic view that is running, if any
+function goHome() { const was = reel; reel = null; if (paused) setPaused(false); if (was) { homeMood(); return; } if (mode === 'home' && !body.classList.contains('gate')) return; body.classList.remove('gate'); setMode('home'); homeMood(); }
 function jump(d) { if (paused) setPaused(false); if (d > 0) return nextShot(), void (seekSong = mode === 'story'); let i = si - (st < 1.5 ? 1 : 0); while (i > 0 && flat[i].need) i--; startShot(Math.max(0, i)); }
 let nowGame = null;
 const app = {
-  scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; } catch {} location.reload(); },
+  scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; sessionStorage.quiet = 1; } catch {} location.reload(); },
   get scene() { return flat[si].c; }, get paused() { return paused; }, get songs() { return songsOn; }, get muted() { return muted; }, get names() { return names; }, get eyes() { return me.eyes; }, setEyes, get time() { return pick; }, light, get gameCount() { return PLAYS.length; },
   story(c) { net.log('scene', story.scenes[c].name); if (paused) setPaused(false); setMode('story'); startShot(flat.findIndex(f => f.c === c)); }, pause() { setPaused(!paused); }, walk() { if (paused) setPaused(false); if (mode !== 'walk') startWalk(); }, air() { if (paused) setPaused(false); if (mode !== 'free') startFree(); },
+  get view() { return reel?.v; }, opening() { setMode('home'); runView(0, true); }, cinema() { if (paused) setPaused(false); setMode('home'); body.classList.remove('gate'); runView(0); },
   gate() { setMode('home'); body.classList.add('gate'); homeMood(); },
   go([, x, z, f, p]) { if (mode === 'free') return freeSpot(x, z, f); Object.assign(me, { x, z, f, yaw: f, v: 0, pitch: .1, y: undefined, p: null }, p && enter(...p)); cam.r = undefined; canvas.focus(); },
   // The board's own code comes only when it is asked for.
@@ -215,7 +217,7 @@ const app = {
   room() { net.log('place', 'Class'); const p = plays.plays.find(p => p.id === 'class'); if (paused) setPaused(false); p.start(); }, get roomReady() { return plays.live; }, roomHtml: () => plays.plays.find(p => p.id === 'class').html.top(),
   scenery(g) { introPen = g.id === 'pen'; g.scenery ? g.scenery() : goHome(); }, play(g) { net.log('game', g.id); if (paused) setPaused(false); nowGame = g; g.start(); }, stop() { if (paused) setPaused(false); nowGame?.stop?.(); }, hold(on) { setPaused(on); },
 };
-plays = buildPlays({ world, scene, crowd, camera, story, keys, joy, touch, U, renderer, play, bed: b => bed(dark(b)), shootCam, cut: (...a) => sound?.cut(...a), record: (id, url) => { if (sound && !sound.said[id]) return sound.load({ [id]: fetch(url).then(r => r.arrayBuffer()) }).catch(() => {}); }, ui: () => ui, finish: o => desk.finish(o), log: t => net.log('game-end', t), enter() { wake(); if (paused) setPaused(false); setMode('game'); } });
+plays = buildPlays({ world, scene, crowd, camera, story, keys, joy, touch, U, renderer, play, bed: b => bed(dark(b)), shootCam, cut: (...a) => sound?.cut(...a), hum: (...a) => sound?.hum(...a), record: (id, url) => { if (sound && !sound.said[id]) return sound.load({ [id]: fetch(url).then(r => r.arrayBuffer()) }).catch(() => {}); }, ui: () => ui, finish: o => desk.finish(o), log: t => net.log('game-end', t), enter() { wake(); if (paused) setPaused(false); setMode('game'); } });
 const PLAYS = [...plays.plays.filter(p => !p.hidden), { id: 'pen', name: 'পেনাল্টি', role: 'ছাত্র', pic: 's25', line: 'দুই বারের যেকোনোটায় তিনটা শট', opts: [['east', 'কলেজের দিকের বার'], ['west', 'রাস্তার দিকের বার']], get opt() { return penAt.opt; }, choose(k) { penAt.opt = k; }, how: ['গোলের যেদিকে মারবেন সেদিকে নিশানা করুন।', 'চেপে ধরে রাখলে জোর বাড়ে, সবুজ ঘরে ছাড়ুন।', 'তিনটা শটে যত গোল।'], start: startSeries, html: { top: () => `<span class="pill">শট ${BN(Math.min(CUPS, (pen?.shots ?? 0) + (pen?.phase === 'aim' ? 1 : 0) || 1))}/${BN(CUPS)}</span><span class="pill">গোল ${BN(pen?.goals ?? 0)}</span>` } }];
 ui = buildUi(app); const desk = addGames(ui, app, PLAYS); addScreens(ui, app); const club = addAlumni(ui, app);
 // A Bangla keyboard gives Bangla letters; what counts is where the key is.
@@ -235,24 +237,37 @@ for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => 
 canvas.addEventListener('pointerleave', () => { if (mode === 'game') plays.away(); });
 canvas.addEventListener('wheel', e => { if (mode === 'walk' && !controls.enabled) { e.preventDefault(); if (me.eyes) { if (e.deltaY > 0) { zoom = .7; setEyes(false); } } else if (zoom <= .6 && e.deltaY < 0) setEyes(true); else zoom = Math.max(.6, Math.min(3, zoom * (1 + e.deltaY * .001))); } }, { passive: false }); canvas.addEventListener('contextmenu', e => e.preventDefault());
 
+// ---- the cinematic views: the first one opens the site, all five play from the page seen from above
+function homeCam() { const T = calm.matches ? 0 : clock; if (wide2.matches) { const a = .05 * Math.sin(T * .11), dx = -86, dz = 78, c = Math.cos(a), k = Math.sin(a); return [14 + dx * c - dz * k, 46, -8 + dx * k + dz * c, 14, 0, -8, 44]; } const a = .48 * Math.sin(T * .042); /* swings to and fro over the dighi side: a full circle would run through the tall blocks */ return [10 + Math.cos(2.45 + a) * 118, 40, -4 + Math.sin(2.45 + a) * 118, camera.aspect < 1 ? 10 : -8, camera.aspect < 1 ? -14 : 2, -6, 36]; }
+function runView(i, one) { const v = VIEWS[i]; reel = { v, i, t: 0, one, n: 0 }; world.setMood(v.mood); reel.haze = U.hazeA.value.z; bed(v.mood === 'dusk' || v.hours ? CINE.dusk : CINE.day); }
+const CINE = { day: { birds: .3, tune: .4 }, dusk: { crickets: .2, tune: .4 } };
+function cinema(dt) {
+  const q = reel, v = q.v; q.t += dt; const k = Math.min(1, q.t / v.d); let c = v.cam(calm.matches ? .62 : k);
+  if (v.hours) { const [m, lit] = between(MOODS, v.hours, calm.matches ? .5 : k); Object.defineProperty(MOODS, 'lapse', { value: m, configurable: true, enumerable: false }); world.setMood('lapse'); U.night.value = lit; } else if (v.haze) U.hazeA.value.z = q.haze * v.haze(k);
+  if (v.samad) story.put({ ...SAMAD, bag: undefined }, stand(clock, .1), 27, -3, 235);
+  if (q.one) { const u = Math.max(0, (k - .55) / .45), e = u * u * (3 - 2 * u), h = homeCam(); c = c.map((a, i) => a + (h[i] - a) * e); q.ease = e; if (q.t > .06) q.from ??= performance.now(); const s = performance.now() - q.from; if (s > 1000 && s < 2500) q.n++; else if (s >= 2500 && q.n < 14 && !q.ok) q.t = v.d; else if (s >= 2500) q.ok = true; }   // a machine that cannot keep up goes straight to the start page
+  shootCam(c); if (q.t >= v.d && dt) { if (q.one) ui.show('home'); else if (q.i + 1 < VIEWS.length) { runView(q.i + 1); ui.draw(); } else ui.back(); }
+}
+
 // ---- one frame
-let ended = false;
+let ended = false; const aside = () => reel ? reel.ease || 0 : 1;
 function step(dt, draw = true) {
   if (tape.on && mode === 'story') { crowd.begin(); tellStory(0); crowd.end(); return; }   // the film is the picture
   eye.tick(dt); if (paused) dt = 0; clock += dt; U.time.value = clock; crowd.begin(); games.hide(); life.hide(); story.ambient(clock, mode !== 'pen' && mode !== 'free');
-  let r = 45; shift(mode === 'story' ? (flat[si].title ? 0 : flat[si].play ? .06 : .085) : mode === 'pen' ? .05 : mode === 'home' && ui?.id !== 'intro' && wide2.matches && !body.classList.contains('gate') ? -.13 : 0, mode === 'home' && ui?.id !== 'intro' && wide2.matches && !body.classList.contains('gate') ? -Math.max(150, innerWidth * .11) : 0);   // the start page keeps the school clear of the card at the left
-  if (mode === 'home' && body.classList.contains('gate')) { const k = .5 - .5 * Math.cos(clock * .1); shootCam([-58.4 + k, 1.75, -20.6, -47, 2.9, -24.2, 50]); story.put({ ...SAMAD, bag: undefined, face: 'grown', top: '#a9bfd4', bottom: '#2a2e36', long: true, h: 1.07 }, stand(clock, .1), -51.6, -23.4, 98); }
+  let r = 45; shift(mode === 'story' ? (flat[si].title ? 0 : flat[si].play ? .06 : .085) : mode === 'pen' ? .05 : mode === 'home' && ui?.id !== 'intro' && wide2.matches && !body.classList.contains('gate') ? -.13 * aside() : 0, mode === 'home' && ui?.id !== 'intro' && wide2.matches && !body.classList.contains('gate') ? -Math.max(150, innerWidth * .11) * aside() : 0);   // the start page keeps the school clear of the card at the left
+  if (mode !== 'home') reel = null;
+  if (reel) { r = reel.v.r || 130; cinema(dt); }
+  else if (mode === 'home' && body.classList.contains('gate')) { const k = .5 - .5 * Math.cos(clock * .1); shootCam([-58.4 + k, 1.75, -20.6, -47, 2.9, -24.2, 50]); story.put({ ...SAMAD, bag: undefined, face: 'grown', top: '#a9bfd4', bottom: '#2a2e36', long: true, h: 1.07 }, stand(clock, .1), -51.6, -23.4, 98); }
   // Before a penalty: the goal that was chosen, clear of the panel.
   else if (mode === 'home' && introPen && ui?.id === 'intro') { const g = GOALS[penAt.opt], w = wide2.matches || innerWidth > innerHeight, P = (d, s) => [g.x - g.n[0] * d + g.r[0] * s, g.z - g.n[1] * d + g.r[1] * s], a = P(17, .6 * Math.sin(clock * .3)), b = P(0, w ? 3.4 : 0); shootCam([a[0], 2.6, a[1], b[0], w ? 1.6 : -2.6, b[1], w ? 42 : 50]); r = 40; }
-  else if (mode === 'home' && wide2.matches) { const a = .05 * Math.sin(clock * .11), dx = -86, dz = 78, c = Math.cos(a), k = Math.sin(a); shootCam([14 + dx * c - dz * k, 46, -8 + dx * k + dz * c, 14, 0, -8, 44]); r = 130; }
-  else if (mode === 'home') { const a = .48 * Math.sin(clock * .042); /* swings to and fro over the dighi side: a full circle would run through the tall blocks */ shootCam([10 + Math.cos(2.45 + a) * 118, 40, -4 + Math.sin(2.45 + a) * 118, camera.aspect < 1 ? 10 : -8, camera.aspect < 1 ? -14 : 2, -6, 36]); r = 135; }
+  else if (mode === 'home') { shootCam(homeCam()); r = wide2.matches ? 130 : 135; }
   else if (mode === 'story') { tellStory(paused ? 0 : dt); r = flat[si].r || 45; }
   else if (mode === 'pen') { shootFrame(dt); if (penAt.opt === 'east') story.extras(clock); else for (const [i, a, b] of [[1, -5.6, 7], [2, -6.4, 9.4], [3, 5.8, 8.2], [4, 6.6, 5.6], [5, 5.4, 11]]) { const [x, , z] = goalPt(a, 0, b); story.put({ ...story.boy(i), bag: undefined }, stand(clock, i * .23), x, z, Math.atan2(GOAL.x - x, z - GOAL.z) * 180 / Math.PI); } r = 32; if (!paused && pen.done(clock)) { $('#verdict').classList.remove('on'); if (pen.shots >= CUPS) { const n = pen.goals; body.classList.remove('shoot'); desk.finish({ title: `${BN(n)} গোল`, text: `${n ? `তিনটা শটে ${BN(n)}টা গোল।` : 'তিনটা শটের একটাও ঢোকেনি।'} ${n > 2 ? 'দারুণ!' : n > 1 ? 'ভালোই মেরেছেন।' : 'আরেকবার চেষ্টা করুন।'}` }); } else { pen.reset(clock); shootUi(); } } }
   else if (mode === 'walk') { walk(dt); r = body.classList.contains('above') ? 135 : 48; }
   else if (mode === 'free') free(dt);
   else if (mode === 'game') plays.frame(dt, clock);
   board?.step(dt, clock);
-  if ((mode === 'home' || mode === 'free') && world.mood !== 'night') games.draw(clock); if (mode === 'walk' || mode === 'free') nana.draw(clock, camera.position, world.mood !== 'night'); if (mode === 'home' || mode === 'walk' || mode === 'free' || mode === 'board') life.draw(clock, camera.position, camera, mode === 'home' && body.classList.contains('gate') ? 0 : -1); if (mode === 'story' && flat[si].town) life.draw(clock, camera.position, camera, flat[si].town === 2 ? 0 : -1); if (mode === 'story' && flat[si].games) games.draw(clock, flat[si].games);
+  if ((mode === 'home' || mode === 'free') && world.mood !== 'night' && U.night.value < .6) games.draw(clock); if (mode === 'walk' || mode === 'free') nana.draw(clock, camera.position, world.mood !== 'night'); if (mode === 'home' || mode === 'walk' || mode === 'free' || mode === 'board') life.draw(clock, camera.position, camera, mode === 'home' && body.classList.contains('gate') ? 0 : -1); if (mode === 'story' && flat[si].town) life.draw(clock, camera.position, camera, flat[si].town === 2 ? 0 : -1); if (mode === 'story' && flat[si].games) games.draw(clock, flat[si].games);
   crowd.end(); games.end(); if (mode !== 'board') world.lampsNear(camera.position);
   const far = Math.min(r * .62, 60), dir = camera.getWorldDirection(v3); if (mode === 'game') plays.focus(); else if (mode === 'board') world.focus(15, -11, 40); else if (mode === 'free') world.focus(controls.target.x, controls.target.z, Math.max(50, Math.min(230, camera.position.distanceTo(controls.target) * .75))); else if (r >= 120) world.focus(12, 0, 135); else world.focus(camera.position.x + dir.x * far, camera.position.z + dir.z * far, r);
   if (!draw) return;
@@ -261,7 +276,9 @@ function step(dt, draw = true) {
 }
 // Everything is shown once so the graphics card prepares it side by side, before the first picture and not in the middle of a scene.
 { const off = []; scene.traverse(o => { if (!o.visible) { o.visible = true; off.push(o); } }); const ready = renderer.compileAsync(scene, camera); off.forEach(o => { o.visible = false; }); await ready; }
-if (film) await closer(); if (!film) { if (!['mine', 'queue', 'login'].includes(ui.id)) ui.show('home'); net.start((n, a) => ui.live(n, a), touch); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); step(0); if (!film) watchLink(() => ui.show('intro', { data: { game: 'penfight' } }));
+// The opening plays on every load, except when the site reloaded itself to change the light mode.
+const ownReload = () => { try { const was = sessionStorage.quiet; delete sessionStorage.quiet; return was; } catch { return false; } };
+if (film) await closer(); if (!film) { if (!['mine', 'queue', 'login'].includes(ui.id)) ui.show('home'); net.start((n, a) => ui.live(n, a), touch); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); if (!film && ui.id === 'home' && !ownReload() && !calm.matches) ui.show('opening'); step(0); if (!film) watchLink(() => ui.show('intro', { data: { game: 'penfight' } }));
 if (film) window.__film = { setMode, step, crowd, games, life, world, me, renderer, scene, camera, story, start(i = 0) { setMode('story'); ended = false; clock = 0; cues.length = 0; bedNow = null; startShot(i); }, get ended() { return ended; }, get shot() { return si; }, get pen() { return pen; }, get clock() { return clock; }, cues, flat, jump: startShot, set cut(list) { list.forEach(([i, d]) => { flat[i].d = d; }); }, setMode, startSeries, startWalk, setTime, me, Sound };
 else {
   let last = performance.now(), slow = 0, n = 0, sum = 0;
