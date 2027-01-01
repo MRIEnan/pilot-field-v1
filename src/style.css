@@ -217,3 +217,7 @@ body.nostick #stick { display: none !important; }
 
 .who { max-width: min(46vw, 300px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .more button.line { white-space: normal; display: flex; justify-content: space-between; gap: 10px; text-align: left; } .fields select { width: 100%; min-width: 0; min-height: 46px; font: inherit; color: inherit; background: #fff; border: 2px solid var(--ink); border-radius: 0; padding: 0 8px; }
 @media (max-width: 759px) and (orientation: portrait) { .top > .row.tight:has(.who) { flex-wrap: wrap; max-width: none; } .top > .row.tight > .who { max-width: calc(100vw - 144px); margin-right: 116px; } }
+.skip { margin: auto 12px 10px auto; } .skip + .home { margin-top: 0; } .map ~ .skip { position: absolute !important; right: 18px; bottom: 18px; margin: 0; }
+/* what the owner has switched off in the dashboard, and the note on the start page */
+.nosongs [data-do=songs], .nosongs .line:has([data-do=songs]), .nocards :is([data-to=form], [data-to=change]), .nosay [data-to=feedback], .norooms [data-do=hit][data-k=live] { display: none !important; }
+.tell { margin: 0; padding: 8px 12px; background: #fff; border: 2px solid var(--brick); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .home .tell { margin: 0 0 10px; }

@@ -1,16 +1,17 @@
-// The whole back end: visitors, log, alumni cards, feedback and the owner's pages, on one MongoDB database.
+// The back end for visitors: who is here, log, alumni cards, feedback and the games' rooms, on one MongoDB database. The owner's side is in admin.js.
 // Needs MONGODB_URI, OWNER_PASSWORD and SECRET in the environment; without them every address answers 503 and the page hides these features.
 import { MongoClient, Binary } from 'mongodb';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { PILOT, known, school } from '../src/schools.js';
+import { adminRoutes, count, dayOf, dayStart, forget, shown, site, sweep, tally } from './admin.js';
 
 const env = process.env, P = env.DB_PREFIX || '', DAY = 864e5, FIRST = 1950; let ready = null;
 const C = async () => (ready ??= (async () => {
   const client = await new MongoClient(env.MONGODB_URI, { maxPoolSize: 5, serverSelectionTimeoutMS: 4000 }).connect(), db = client.db(env.MONGODB_DB || 'pilot_math'), c = n => db.collection(P + n);
-  const o = { client, db, visitors: c('visitors'), live: c('live'), log: c('log'), alumni: c('alumni'), photos: c('photos'), feedback: c('feedback'), rate: c('rate'), rooms: c('rooms') };
-  await Promise.all([o.live.createIndex({ at: 1 }, { expireAfterSeconds: 300 }), o.log.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }), o.rate.createIndex({ until: 1 }, { expireAfterSeconds: 0 }), o.alumni.createIndex({ state: 1, school: 1, batch: 1, at: 1 }), o.alumni.createIndex({ key: 1 }, { unique: true }), o.feedback.createIndex({ at: -1 }), o.rooms.createIndex({ at: 1 }, { expireAfterSeconds: 86400 })]); return o;
+  const o = { client, db, visitors: c('visitors'), live: c('live'), log: c('log'), alumni: c('alumni'), photos: c('photos'), feedback: c('feedback'), rate: c('rate'), rooms: c('rooms'), users: c('users'), sessions: c('sessions'), days: c('days'), history: c('history'), settings: c('settings'), faults: c('faults') };
+  await Promise.all([o.live.createIndex({ at: 1 }, { expireAfterSeconds: 300 }), o.log.createIndex({ at: 1 }, { expireAfterSeconds: 90 * 86400 }), o.rate.createIndex({ until: 1 }, { expireAfterSeconds: 0 }), o.alumni.createIndex({ state: 1, school: 1, batch: 1, at: 1 }), o.alumni.createIndex({ key: 1 }, { unique: true }), o.feedback.createIndex({ at: -1 }), o.rooms.createIndex({ at: 1 }, { expireAfterSeconds: 86400 }), o.sessions.createIndex({ until: 1 }, { expireAfterSeconds: 0 }), o.history.createIndex({ at: 1 }, { expireAfterSeconds: 365 * 86400 }), o.visitors.createIndex({ last: 1 }), o.log.createIndex({ e: 1, at: -1 })]); return o;
 })().catch(e => { ready = null; throw e; }));
-export const close = async () => { (await ready)?.client.close(); ready = null; };
+export const close = async () => { (await ready)?.client.close(); ready = null; forget(); };
 
 class Stop extends Error { constructor(code, text) { super(text); this.code = code; } }
 const hash = s => createHmac('sha256', env.SECRET).update(String(s)).digest('base64url').slice(0, 32), same = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
@@ -33,8 +34,6 @@ function person(b) { const name = text(b.name, 40), batch = year(b.batch), at = 
 // What the owner saw, so that a card changed in the meantime is not let through unread.
 const seen = d => hash(JSON.stringify([d._id, d.name, d.batch, d.note, d.photo, d.school || PILOT]));
 const pub = d => ({ id: d._id, school: d.school || PILOT, name: d.name, batch: d.batch, note: d.note, photo: d.photo ? d.photo : '' }), id = n => randomBytes(n).toString('base64url');
-const token = () => { const t = String(Date.now() + 7 * DAY); return `${t}.${hash('owner' + t + env.OWNER_PASSWORD)}`; };
-function owner(req) { const c = /(?:^|;\s*)owner=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '', [t, s] = c.split('.'); if (!t || !s || +t < Date.now() || !same(s, hash('owner' + t + env.OWNER_PASSWORD))) throw new Stop(401, 'আগে ঢুকুন।'); }
 // Several visitors behind one address (a school, a phone company) are common, so the limits are wide for reading.
 const now = db => db.live.countDocuments({ at: { $gt: new Date(Date.now() - 100e3) } });
 
@@ -46,10 +45,10 @@ async function sat(db, b) { const code = word(b.code, /^\d{4}$/), key = word(b.k
 const num = (v, a, b) => { v = Number(v); if (!Number.isFinite(v)) throw new Stop(400, 'flick'); return Math.min(b, Math.max(a, v)); };
 async function sitDown(db, r, b) { const s = seat(b); for (let t = 0; t < 4 && r; t++) { const i = r.seats.length; if (r.state !== 'wait' || i >= r.n) return null; const full = i + 1 === r.n, n = await db.rooms.findOneAndUpdate({ _id: r._id, state: 'wait', seats: { $size: i } }, { $push: { seats: s }, ...(full && { $set: { state: 'play', turnAt: Date.now() } }) }, { returnDocument: 'after' }); if (n) return { code: n._id, key: s.key, i, ...show(n, i) }; r = await db.rooms.findOne({ _id: r._id }); } return null; }
 
-const ROUTES = {
+const shut = t => new Stop(403, t), ROUTES = {
   // kind: new (for n friends), join (by number, or back into one's own seat), find (whoever is waiting just now).
   async 'POST room'({ db, b, who }) {
-    await limit(db, who, 'room', 90, 6e5); const game = b.game === 'ball' ? 'ball' : 'pen', code = word(b.code, /^\d{4}$/);
+    await limit(db, who, 'room', 90, 6e5); const game = b.game === 'ball' ? 'ball' : 'pen', code = word(b.code, /^\d{4}$/); if (!(await site(db)).rooms && !(b.kind === 'join' && code && word(b.key) && await db.rooms.findOne({ _id: code, 'seats.key': b.key }))) throw shut('বন্ধুর সঙ্গে খেলা এখন বন্ধ আছে।');
     if (b.kind === 'join') { const r = code && await db.rooms.findOne({ _id: code }); if (!r) throw new Stop(404, 'এই নম্বরের কোনো ঘর নেই।'); if ((r.game || 'pen') !== game) throw new Stop(404, r.game === 'ball' ? 'এটা ফুটবলের ঘর। খেলার তালিকা থেকে ফুটবল খুলুন।' : 'এটা কলম মারামারির ঘর। খেলার তালিকা থেকে সেটা খুলুন।'); const back = word(b.key) ? r.seats.findIndex(s => s.key === b.key) : -1; if (back >= 0) { await db.rooms.updateOne({ _id: code }, { $set: { [`seats.${back}.at`]: Date.now(), [`seats.${back}.bot`]: false } }); r.seats[back].at = Date.now(); r.seats[back].bot = false; return { code, key: b.key, i: back, ...show(r, back) }; } const got = await sitDown(db, r, b); if (!got) throw new Stop(409, r.state === 'over' ? 'এই খেলা শেষ হয়ে গেছে।' : 'ঘরে আর জায়গা নেই।'); return got; }
     if (b.kind === 'find') { const L = await db.rooms.find({ open: true, state: 'wait', game: game === 'ball' ? 'ball' : { $exists: false }, 'seats.0.at': { $gt: Date.now() - 6000 } }).sort({ at: 1 }).limit(5).toArray(); for (const r of L) { const got = await sitDown(db, r, b); if (got) return got; } }
     const s = seat(b), n = game === 'ball' || b.kind === 'find' ? 2 : Math.min(4, Math.max(2, Math.floor(+b.n) || 2)); for (let t = 0; t < 30; t++) { const r = { _id: String(randomInt(1000, 10000)), n, open: b.kind === 'find', state: 'wait', seed: randomInt(1, 2 ** 31), turn: 0, turnAt: Date.now(), seats: [s], events: [], at: new Date(), ...(game === 'ball' && { game, place: ['east', 'old', 'west', 'college'].includes(b.place) ? b.place : 'east' }) }; try { await db.rooms.insertOne(r); } catch (e) { if (e.code === 11000) continue; throw e; } return { code: r._id, key: s.key, i: 0, ...show(r, 0) }; } throw new Stop(503, 'এখন ঘর খালি নেই।');
@@ -68,10 +67,12 @@ const ROUTES = {
   async 'POST quit'({ db, b }) { const [r, i] = await sat(db, b); if (r.state === 'wait' && r.seats.length === 1) await db.rooms.deleteOne({ _id: r._id, seats: { $size: 1 } }); else await db.rooms.updateOne({ _id: r._id }, { $set: { [`seats.${i}.at`]: 0, ...(r.state === 'wait' && { [`seats.${i}.bot`]: true }) } }); return { ok: 1 }; },
   async 'POST hit'({ db, b, who }) {
     const v = word(b.v, /^[\w-]{16,40}$/); if (!v) throw new Stop(400, 'v'); await limit(db, who, 'hit', 600, 6e4); const at = new Date(), k = hash('v' + v);
-    await Promise.all([db.live.updateOne({ _id: k }, { $set: { at } }, { upsert: true }), db.visitors.updateOne({ _id: k }, { $set: { last: at }, $setOnInsert: { first: at, phone: !!b.phone } }, { upsert: true })]); return { now: await now(db), all: await db.visitors.estimatedDocumentCount() };
+    const [, was] = await Promise.all([db.live.updateOne({ _id: k }, { $set: { at } }, { upsert: true }), db.visitors.findOneAndUpdate({ _id: k }, { $set: { last: at }, $setOnInsert: { first: at, phone: !!b.phone } }, { upsert: true, returnDocument: 'before' })]);
+    // The first time today counts for the day.
+    if (!was || was.last < dayStart()) await count(db, dayOf(), { visitors: 1 }); await sweep(db).catch(e => console.error('sweep', e.message)); return { now: await now(db), all: await db.visitors.estimatedDocumentCount(), site: shown(await site(db)) };
   },
   async 'POST log'({ db, b, who }) {
-    await limit(db, who, 'log', 240, 6e4); const v = word(b.v, /^[\w-]{16,40}$/), list = (Array.isArray(b.e) ? b.e : []).slice(0, 30).map(e => ({ at: new Date(Math.min(Date.now(), Math.max(Date.now() - 36e5, +e?.t || Date.now()))), v: v && hash('v' + v), e: word(e?.e), d: text(e?.d, 200) })).filter(e => e.e); if (list.length) await db.log.insertMany(list); return { ok: list.length };
+    await limit(db, who, 'log', 240, 6e4); const v = word(b.v, /^[\w-]{16,40}$/), list = (Array.isArray(b.e) ? b.e : []).slice(0, 30).map(e => ({ at: new Date(Math.min(Date.now(), Math.max(Date.now() - 36e5, +e?.t || Date.now()))), v: v && hash('v' + v), e: word(e?.e), d: text(e?.d, 200), ...(e?.e === 'error' && { s: word(e.s, /^[a-z]{1,16}$/), p: !!b.phone }) })).filter(e => e.e); if (list.length) { await db.log.insertMany(list); await Promise.all(Object.entries(tally(list)).map(([d, inc]) => count(db, d, inc))); } return { ok: list.length };
   },
   async 'GET batches'({ db, q }) { return { batches: (await db.alumni.aggregate([{ $match: { state: 'on', ...of(which(q.get('school'))) } }, { $group: { _id: '$batch', n: { $sum: 1 } } }, { $sort: { _id: -1 } }]).toArray()).map(d => [d._id, d.n]) }; },
   // How many cards each school has, for the list of schools.
@@ -79,27 +80,19 @@ const ROUTES = {
   async 'GET alumni'({ db, q }) { const at = of(which(q.get('school'))), batch = year(q.get('batch')); if (!batch) throw new Stop(400, 'batch'); return { batch, list: (await db.alumni.find({ state: 'on', ...at, batch }).sort({ at: 1 }).limit(2000).toArray()).map(pub) }; },
   // The little pictures of a batch, sixty at a time, so that a full board needs a few requests and not five hundred.
   async 'GET faces'({ db, q, res }) { const at = of(which(q.get('school'))), batch = year(q.get('batch')), from = Math.max(0, Math.min(5000, Math.floor(+q.get('from')) || 0)), L = await db.alumni.find({ state: 'on', ...at, batch, photo: { $ne: '' } }, { projection: { photo: 1 } }).sort({ at: 1 }).skip(from).limit(60).toArray(), pics = new Map((await db.photos.find({ _id: { $in: L.map(d => d.photo) } }, { projection: { small: 1 } }).toArray()).map(p => [p._id, p.small])); res.setHeader('cache-control', 'public, max-age=120'); return { faces: L.filter(d => pics.get(d.photo)).map(d => [d._id, Buffer.from(pics.get(d.photo).buffer).toString('base64')]), next: L.length === 60 ? from + 60 : 0 }; },
-  async 'GET photo'({ db, q, req, res }) { const p = await db.photos.findOne({ _id: word(q.get('id')) }); if (!p) throw new Stop(404, 'নেই'); const d = await db.alumni.findOne({ photo: p._id }); if (d?.state !== 'on' && !(q.get('key') && d && same(q.get('key'), d.key))) owner(req); res.setHeader('content-type', p.type); res.setHeader('cache-control', d?.state === 'on' ? 'public, max-age=86400' : 'private, no-store'); res.setHeader('x-content-type-options', 'nosniff'); res.end(p.data.buffer); },
+  async 'GET photo'({ db, q, req, res }) { const p = await db.photos.findOne({ _id: word(q.get('id')) }); if (!p) throw new Stop(404, 'নেই'); const d = await db.alumni.findOne({ photo: p._id }); if (d?.state !== 'on' && !(q.get('key') && d && same(q.get('key'), d.key))) await OWNER.admin(db, req); res.setHeader('content-type', p.type); res.setHeader('cache-control', d?.state === 'on' ? 'public, max-age=86400' : 'private, no-store'); res.setHeader('x-content-type-options', 'nosniff'); res.end(p.data.buffer); },
   async 'POST alumni'({ db, b, who }) {
-    if (b.site) return { ok: 1 }; const p = person(b), pic = both(b); await limit(db, who, 'join', 12, 36e5); const d = { _id: id(9), ...p, key: id(24), state: 'wait', at: new Date(), photo: '' }; if (pic) { d.photo = id(12); await db.photos.insertOne({ _id: d.photo, ...pic }); } await db.alumni.insertOne(d); return { id: d._id, key: d.key };
+    if (b.site) return { ok: 1 }; if (!(await site(db)).cards) throw shut('এখন নতুন নাম নেওয়া বন্ধ আছে।'); const p = person(b), pic = both(b); await limit(db, who, 'join', 12, 36e5); const d = { _id: id(9), ...p, key: id(24), state: 'wait', at: new Date(), photo: '' }; if (pic) { d.photo = id(12); await db.photos.insertOne({ _id: d.photo, ...pic }); } await db.alumni.insertOne(d); return { id: d._id, key: d.key };
   },
   async 'GET mine'({ db, q }) { const d = await mine(db, q.get('key')); return { ...pub(d), state: d.state }; },
   // A changed card waits for the owner again.
   async 'POST mine'({ db, b, who }) {
-    const d = await mine(db, b.key); await limit(db, who, 'mine', 30, 36e5); if (b.remove) { await db.alumni.deleteOne({ _id: d._id }); if (d.photo) await db.photos.deleteOne({ _id: d.photo }); return { gone: 1 }; }
+    const d = await mine(db, b.key); await limit(db, who, 'mine', 30, 36e5); if (b.remove) { await db.alumni.deleteOne({ _id: d._id }); if (d.photo) await db.photos.deleteOne({ _id: d.photo }); return { gone: 1 }; } if (!(await site(db)).cards) throw shut('কার্ড বদলানো এখন বন্ধ আছে।');
     const p = person(b); let pic = d.photo; if (b.photo || b.nophoto) { const f = both(b); pic = f ? id(12) : ''; if (f) await db.photos.insertOne({ _id: pic, ...f }); if (d.photo) await db.photos.deleteOne({ _id: d.photo }); } await db.alumni.updateOne({ _id: d._id }, { $set: { ...p, photo: pic, state: 'wait' } }); return { ok: 1 };
   },
-  async 'POST feedback'({ db, b, who }) { if (b.site) return { ok: 1 }; const t = text(b.text, 500); if (t.length < 2) throw new Stop(400, 'দুই লাইনে কিছু লিখুন।'); await limit(db, who, 'say', 10, 36e5); await db.feedback.insertOne({ kind: text(b.kind, 30), text: t, at: new Date(), seen: false }); return { ok: 1 }; },
-  async 'POST login'({ db, b, who, res, req }) { await limit(db, who, 'login', 8, 9e5); if (typeof b.password !== 'string' || !same(b.password, env.OWNER_PASSWORD)) throw new Stop(403, 'Password মেলেনি।'); const s = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''; res.setHeader('set-cookie', `owner=${token()}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=604800${s}`); return { ok: 1 }; },
-  async 'POST logout'({ res }) { res.setHeader('set-cookie', 'owner=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0'); return { ok: 1 }; },
-  async 'GET queue'({ db, req }) { owner(req); return { list: (await db.alumni.find({ state: 'wait' }).sort({ at: 1 }).limit(200).toArray()).map(d => ({ ...pub(d), v: seen(d) })), wait: await db.alumni.countDocuments({ state: 'wait' }) }; },
-  async 'POST decide'({ db, b, req }) { owner(req); const d = await db.alumni.findOne({ _id: word(b.id) }); if (!d) throw new Stop(404, 'কার্ডটা আর নেই।'); const late = () => new Stop(409, 'কার্ডটা এর মধ্যে বদলেছে, আবার দেখে নিন।'); if (typeof b.v !== 'string' || !same(b.v, seen(d))) throw late(); const r = await db.alumni.updateOne({ _id: d._id, name: d.name, batch: d.batch, note: d.note, photo: d.photo, ...of(d.school || PILOT) }, { $set: { state: b.ok ? 'on' : 'no', decided: new Date() } }); if (!r.matchedCount) throw late(); return { ok: 1 }; },
-  async 'GET numbers'({ db, req }) {
-    owner(req); const day = new Date(); day.setHours(0, 0, 0, 0); const [live, all, phone, today, on, wait, plays, errors, scenes, log, said] = await Promise.all([now(db), db.visitors.countDocuments(), db.visitors.countDocuments({ phone: true }), db.visitors.countDocuments({ last: { $gte: day } }), db.alumni.countDocuments({ state: 'on' }), db.alumni.countDocuments({ state: 'wait' }), db.log.aggregate([{ $match: { e: 'game' } }, { $group: { _id: '$d', n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 12 }]).toArray(), db.log.countDocuments({ e: 'error', at: { $gte: day } }), db.log.countDocuments({ e: 'story-end' }), db.log.find({}, { projection: { _id: 0, at: 1, e: 1, d: 1 } }).sort({ at: -1 }).limit(60).toArray(), db.feedback.find().sort({ at: -1 }).limit(60).toArray()]);
-    const size = await db.db.stats().then(s => (s.dataSize || 0) + (s.indexSize || 0), () => 0);
-    return { full: Math.round(size / 1048576 * 10) / 10, room: 512, live, all, phone, today, on, wait, errors, ends: scenes, plays: plays.map(d => [d._id, d.n]), log, said: said.map(d => ({ kind: d.kind, text: d.text, at: d.at })) };
-  },
+  async 'POST feedback'({ db, b, who }) { if (b.site) return { ok: 1 }; if (!(await site(db)).say) throw shut('মতামত নেওয়া এখন বন্ধ আছে।'); const t = text(b.text, 500); if (t.length < 2) throw new Stop(400, 'দুই লাইনে কিছু লিখুন।'); await limit(db, who, 'say', 10, 36e5); await db.feedback.insertOne({ kind: text(b.kind, 30), text: t, at: new Date(), seen: false }); return { ok: 1 }; },
 };
+const OWNER = adminRoutes({ Stop, hash, same, text, year, word, limit, pub, seen, which, of, now, env }); for (const k in OWNER) if (k.includes(' ')) ROUTES[k] = OWNER[k];
 async function mine(db, key) { const d = word(key) && await db.alumni.findOne({ key }); if (!d) throw new Stop(404, 'এই link-এর কার্ড পাওয়া গেল না।'); return d; }
 
 async function body(req) {

@@ -61,10 +61,10 @@ let finer = null; const closer = () => finer ??= people.fine().then(b => crowd.r
 let bedNow = null; const cues = [];
 const bed = b => { if (film) { if (bedNow !== b) { bedNow = b; cues.push([clock, 'bed', b]); } } else if (bedNow !== b) { bedNow = b; if (built) sound.bed(b); } }, play = (n, g = 1) => { if (film) cues.push([clock, n, g]); else sound?.play(n, g); };
 // Songs, each only where it belongs: the anthem at the assembly, "bikel" over the last two scenes, "school" while looking round. at = seconds into the file.
-const SONGS = import.meta.glob('/songs/*.mp3', { eager: true, query: '?url', import: 'default' }), LEVEL = { anthem: .34, bikel: .2, school: .15, told: .24 }, decks = {}; let songsOn = true, songNow = null; try { songsOn = localStorage.songs !== 'off'; } catch {}
+const SONGS = import.meta.glob('/songs/*.mp3', { eager: true, query: '?url', import: 'default' }), LEVEL = { anthem: .34, bikel: .2, school: .15, told: .24 }, decks = {}; let songsOn = true, songNow = null, siteNow = { note: '', hide: [], songs: true, cards: true, rooms: true, say: true, time: '' }, chose = false, timed = false; const sing = () => songsOn && siteNow.songs; try { songsOn = localStorage.songs !== 'off'; } catch {}
 const deck = n => Object.assign(new Audio(SONGS[`/songs/${n}.mp3`]), { loop: n === 'school', preload: 'auto' });
 function music(name, at = 0, g = LEVEL[name], seek = false) {
-  if (!SONGS[`/songs/${name}.mp3`] || !songsOn) name = null;
+  if (!SONGS[`/songs/${name}.mp3`] || !sing()) name = null;
   if (film) { if (name !== songNow) cues.push([clock, 'song', name, at]); songNow = name; return; }
   if (!sound) { songNow = null; return; }
   if (name !== songNow) { const old = decks[songNow]; if (old) { const slow = mode === 'story' && songNow === 'school'; sound.song(old, 0, slow ? .9 : .35); clearTimeout(old.end); old.end = setTimeout(() => old.pause(), slow ? 4500 : 1500); } songNow = name; if (!name) return; const d = decks[name] ??= deck(name); clearTimeout(d.end); d.currentTime = at; sound.song(d, g); d.play().catch(() => {}); }
@@ -73,7 +73,10 @@ function music(name, at = 0, g = LEVEL[name], seek = false) {
   else if (name && name !== 'school') { const d = decks[name]; if (Math.abs(d.currentTime - at) > .6 && d.readyState > 2 && !d.seeking && at < d.duration) d.currentTime = at; }
 }
 const hush = on => { const d = decks[songNow]; if (d) on ? d.pause() : d.play().catch(() => {}); };
-function setSongs(on) { songsOn = on; try { localStorage.songs = on ? 'on' : 'off'; } catch {} bedNow = null; if (mode === 'free' || mode === 'walk') { music('school'); setTime(timeNow); } else if (mode === 'home') { music(null); bed(dark(BEDS.home)); } }
+function setSongs(on) { songsOn = on; try { localStorage.songs = on ? 'on' : 'off'; } catch {} resing(); }
+function resing() { bedNow = null; if (mode === 'free' || mode === 'walk') { music('school'); setTime(timeNow); } else if (mode === 'home') { music(null); bed(dark(BEDS.home)); } }
+// What the owner has set in the dashboard; it comes with every count of visitors.
+function setSite(o) { const was = JSON.stringify(siteNow), songs = siteNow.songs; siteNow = { ...siteNow, ...o }; if (!timed) { timed = true; if (siteNow.time && !chose && mode !== 'game') setPick(siteNow.time); } if (JSON.stringify(siteNow) === was) return; body.classList.toggle('nosongs', !siteNow.songs); body.classList.toggle('nocards', !siteNow.cards); body.classList.toggle('nosay', !siteNow.say); body.classList.toggle('norooms', !siteNow.rooms); if (songs !== siteNow.songs) { if (mode === 'story') songOf(flat[si]) || music(null); else resing(); } if (ui.id === 'home' || ui.id === 'games') ui.draw(); }
 function setMuted(on) { muted = on; if (sound) sound.out.gain.value = on ? 0 : 1; }
 const BEDS = { home: { birds: .3, tune: .3 }, morning: { birds: .5, street: .15 }, noon: { birds: .3, street: .15 }, match: { birds: .25 }, dusk: { crickets: .2, birds: .12, street: .12 }, night: { crickets: .5, street: .05 }, pen: { birds: .3, street: .1 } };
 
@@ -96,13 +99,14 @@ let shifted = ''; function shift(k, x = 0) { const w = innerWidth, h = innerHeig
 function shootCam(c) { camera.position.set(c[0], c[1], c[2]); look.set(c[3], c[4], c[5]); camera.lookAt(look); const f = fovFor(c[6]); if (Math.abs(f - camera.fov) > .01) { camera.fov = f; camera.updateProjectionMatrix(); } }
 
 // ---- story
-const songOf = s => s.song && songsOn ? s.song : null, shotBed = s => bed(Object.fromEntries(Object.entries(s.bed || {}).map(([k, v]) => [k, k === 'tune' && songOf(s) ? 0 : v * .75])));
-let seekSong = false;
+const songOf = s => s.song && sing() ? s.song : null, shotBed = s => bed(Object.fromEntries(Object.entries(s.bed || {}).map(([k, v]) => [k, k === 'tune' && songOf(s) ? 0 : v * .75])));
+let seekSong = false, upTo = -1;
 // The story runs from a film; ?draw, or a browser that cannot play it, has it drawn live as before.
 let waits = false; const tape = film || Q.has('draw') ? { ok: false, on: false, stop() {}, play() {} } : buildTape({ lost: was => { if (was && mode === 'story') { const p = paused; startShot(si, Math.max(0, st)); if (p) hush(true); } },
   wait(on) { waits = on; body.classList.toggle('waits', on); if (paused || mode !== 'story') return; hush(on); if (sound) on ? sound.ctx.suspend() : sound.ctx.resume(); } });
 function startShot(i, t = 0, on = false) {
-  seekSong = !on; if (sound && songsOn && !film) for (const n of new Set(flat.slice(i, i + 6).map(f => f.song?.[0]))) if (n) decks[n] ??= deck(n);   // the next song is fetched a few pictures ahead
+  { const c = flat[i].c; if (!film && ((!i && !t && !on && upTo < 0) || (upTo >= 0 && c === upTo + 1))) net.log('reach', upTo = c); }
+  seekSong = !on; if (sound && sing() && !film) for (const n of new Set(flat.slice(i, i + 6).map(f => f.song?.[0]))) if (n) decks[n] ??= deck(n);   // the next song is fetched a few pictures ahead
   sound?.quiet(); begun.clear();
   $('#title').style.opacity = 0;
   si = i; st = t; const s = flat[i]; story.reset(); voices(s.c); if (tape.ok) { if (!on || !tape.on) tape.cue(i, t); tape.play(!paused); } else { tape.stop(); world.setMood(s.mood); } if (s.lift && !tape.ok) { renderer.toneMappingExposure *= 2 ** s.lift; world.sun.intensity *= .8; world.hemi.color.lerp(new THREE.Color(.72, .70, .64), .75); } shotBed(s); $('#cap').classList.remove('on'); $('#verdict').classList.remove('on'); body.classList.remove('shoot'); pen = null;
@@ -110,7 +114,7 @@ function startShot(i, t = 0, on = false) {
   if (ui?.id === 'story') ui.draw();
 }
 let result = 'goal';
-function nextShot() { let i = si + 1; while (flat[i]?.need && flat[i].need !== (result === 'goal' ? 'goal' : 'miss')) i++; if (i >= flat.length) { if (film) { ended = true; return; } net.log('story-end'); return ui.show('end'); } startShot(i, 0, true); }
+function nextShot() { let i = si + 1; while (flat[i]?.need && flat[i].need !== (result === 'goal' ? 'goal' : 'miss')) i++; if (i >= flat.length) { if (film) { ended = true; return; } net.log('story-end'); if (upTo === story.scenes.length - 1) net.log('reach', 9); upTo = -1; return ui.show('end'); } startShot(i, 0, true); }
 function tellStory(dt) {
   const s = flat[si], a = st; let filmed = false; if (tape.on) { const t = tape.time(si); filmed = tape.on; if (filmed) { if (t === null) return; st = Math.max(st - .3, t); clock += Math.max(0, st - a); } } else if (!paused) st += dt;
   { const g = songOf(s), at = g ? g[1] + st : 0; if (!paused) { music(g && at >= 0 ? g[0] : null, at, g?.[0] === 'school' ? LEVEL.told : undefined, seekSong); seekSong = false; } if (!bedNow) shotBed(s); }
@@ -145,7 +149,7 @@ const me = { x: -38, z: -24, f: 100, yaw: 100, pitch: .12, v: 0, ph: 0, swim: 0,
 function setEyes(own) { me.eyes = own; me.pitch = Math.max(own ? -1.1 : -.35, me.pitch); cam.r = undefined; try { localStorage.eyes = own ? 'own' : 'behind'; } catch {} }
 if (import.meta.env.DEV) window.__walk = { me, camera, renderer, scene, world: () => world, get cycle() { return cycle; }, get mode() { return mode; }, get train() { return train; }, get town() { return town; }, get life() { return life; }, get campus() { return campus; }, controls, flyTo: (...a) => flyTo(...a) };
 function startWalk() { wake(); setMode('walk'); setTime(pick ?? 'morning'); }
-let lum = 1; function setTime(id) { timeNow = id; world.setMood(id); lum = renderer.toneMappingExposure; bed(BEDS[id]); if (mode === 'free') { U.hazeA.value.z *= .3; const b = BEDS[id]; bed(songsOn ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * .4])) : { ...b, tune: .2 }); } }
+let lum = 1; function setTime(id) { timeNow = id; world.setMood(id); lum = renderer.toneMappingExposure; bed(BEDS[id]); if (mode === 'free') { U.hazeA.value.z *= .3; const b = BEDS[id]; bed(sing() ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v * .4])) : { ...b, tune: .2 }); } }
 function walk(dt) {
   let ix = joy.x, iy = joy.y; if (keys.has('w') || keys.has('arrowup')) iy += 1; if (keys.has('s') || keys.has('arrowdown')) iy -= 1; if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1;
   const l = Math.min(1, Math.hypot(ix, iy)), fast = keys.has('shift') || Math.hypot(joy.x, joy.y) > .93; if (me.ride) return cycling(dt, l > .05 ? Math.atan2(ix, iy) / Math.PI * 180 : null, iy, l, fast); const wet = me.p ? 0 : world.wet(me.x, me.z), afloat = wet > .7, want = l * (afloat || me.swim > .5 ? (fast ? 1.9 : 1.15) : fast ? 5.4 : 2.1);
@@ -232,15 +236,15 @@ function goHome() { const was = reel; reel = null; if (paused) setPaused(false);
 function jump(d) { if (paused) setPaused(false); if (d > 0) return nextShot(), void (seekSong = mode === 'story'); let i = si - (st < 1.5 ? 1 : 0); while (i > 0 && flat[i].need) i--; startShot(Math.max(0, i)); }
 let nowGame = null;
 const app = {
-  get flying() { return !!reel?.one; }, scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; sessionStorage.quiet = 1; } catch {} location.reload(); },
-  get scene() { return flat[si].c; }, get paused() { return paused; }, get songs() { return songsOn; }, get muted() { return muted; }, get names() { return names; }, get eyes() { return me.eyes; }, setEyes, get riding() { return !!me.ride; }, get pitch() { return me.pitch0 && { id: me.pitch0.id, ...me.pitch0.p }; }, get afloat() { return me.in; }, mount, get time() { return pick; }, light, get gameCount() { return PLAYS.length; },
-  story(c) { net.log('scene', story.scenes[c].name); if (paused) setPaused(false); setMode('story'); startShot(flat.findIndex(f => f.c === c)); }, pause() { setPaused(!paused); }, walk() { if (paused) setPaused(false); if (mode !== 'walk') startWalk(); }, air() { if (paused) setPaused(false); if (mode !== 'free') startFree(); },
-  get view() { return reel?.v; }, opening() { setMode('home'); runView(0, true); }, cinema() { if (paused) setPaused(false); setMode('home'); body.classList.remove('gate'); runView(0); },
+  get flying() { return !!reel?.one; }, scenes: story.scenes, wake, home: goHome, fill, canFill, get filled() { return !!document.fullscreenElement; }, get wide() { return wide2.matches; }, jump, setSongs, setMuted, setPick(id) { chose = true; setPick(id); }, get site() { return siteNow; }, ball, setNames(on) { names = on; $('#labels').classList.toggle('on', on); }, setLight(on) { try { localStorage.light = on ? 'on' : 'off'; sessionStorage.quiet = 1; } catch {} location.reload(); },
+  get scene() { return flat[si].c; }, get paused() { return paused; }, get songs() { return songsOn; }, get muted() { return muted; }, get names() { return names; }, get eyes() { return me.eyes; }, setEyes, get riding() { return !!me.ride; }, get pitch() { return me.pitch0 && { id: me.pitch0.id, ...me.pitch0.p }; }, get afloat() { return me.in; }, mount, get time() { return pick; }, light, get gameCount() { return PLAYS.filter(g => !siteNow.hide.includes(g.id)).length; },
+  story(c) { upTo = -1; net.log('scene', story.scenes[c].name); if (paused) setPaused(false); setMode('story'); startShot(flat.findIndex(f => f.c === c)); }, pause() { setPaused(!paused); }, walk() { if (paused) setPaused(false); if (mode !== 'walk') startWalk(); }, air() { if (paused) setPaused(false); if (mode !== 'free') startFree(); },
+  get view() { return reel?.v; }, skip() { if (reel?.one) { goHome(); ui.draw(); } }, cinema() { if (paused) setPaused(false); setMode('home'); body.classList.remove('gate'); runView(0); },
   gate() { setMode('home'); body.classList.add('gate'); homeMood(); },
   visit(i, t) { const [, , , x, z, , gx, gz, f] = t ? (([n, x, y, z, a, b, f]) => [, , , x, z, , a, b, f])(TOWN[i]) : CAMPUSES[i]; app.go(['', mode === 'free' ? x : gx, mode === 'free' ? z : gz, f]); }, go([, x, z, f, p]) { if (mode === 'free') return freeSpot(x, z, f); if (me.ride) mount(); me.in = false; me.swim = 0; Object.assign(me, { x, z, f, yaw: f, v: 0, pitch: .1, y: undefined, p: null }, p && enter(...p)); cam.r = undefined; hintWalk(); canvas.focus(); },
   // The board's own code comes only when it is asked for.
   async board(onCard) { const { BoardView } = await import('./boardview.js'); return board = new BoardView({ world, scene, camera, controls, canvas, crowd, onCard }); },
-  enterBoard(v) { if (paused) setPaused(false); setMode('board'); setTime(pick ?? 'match'); dragDoes(false); fly = null; v.enter(); }, dim() {}, gameName: k => PLAYS.find(g => g.id === k)?.name || k,
+  enterBoard(v) { if (paused) setPaused(false); setMode('board'); setTime(pick ?? 'match'); dragDoes(false); fly = null; v.enter(); }, dim() {}, 
   room() { net.log('place', 'Class'); const p = plays.plays.find(p => p.id === 'class'); if (paused) setPaused(false); p.start(); }, get roomReady() { return plays.live; }, roomHtml: () => plays.plays.find(p => p.id === 'class').html.top(),
   scenery(g) { introPen = g.id === 'pen'; g.scenery ? g.scenery() : goHome(); }, play(g) { net.log('game', g.id); if (paused) setPaused(false); nowGame = g; g.start(); }, stop() { if (paused) setPaused(false); nowGame?.stop?.(); }, hold(on) { setPaused(on); },
 };
@@ -253,7 +257,7 @@ const eye = gaze(canvas, { want: () => paused ? null : mode === 'walk' ? (ui.id 
 function look2(x, y, s) { looked = clock; me.yaw += x * s; me.pitch = Math.max(me.eyes ? -1.1 : -.35, Math.min(1.1, me.pitch + y * s * .015)); }
 addEventListener('keydown', e => {
   const k = keyOf(e); if (document.querySelector('dialog[open]') || e.target.matches?.('input, textarea, select') ) return; const ctl = e.ctrlKey || e.metaKey || e.altKey; if (k === 'f' && canFill && !ctl && !e.repeat) return void fill(); if (body.classList.contains('full')) { if (k === 'escape') ui.back(); return; } if (e.target instanceof HTMLButtonElement && (k === ' ' || k === 'enter')) return; if (/^arrow| /.test(k)) e.preventDefault(); keys.add(k); if (e.repeat) return; if (k === 'escape' && eye.esc()) return; if (mode === 'walk' && ui.id === 'walk' && k === 'v' && !ctl) setEyes(!me.eyes); if (mode === 'walk' && ui.id === 'walk' && k === 'c' && !ctl) mount(); if (mode === 'game' && !paused) { if (/^arrow|^[wasd]$/.test(k)) plays.aim(null); plays.key(k); }
-  if (k === ' ') { if (pen && series) { if (!paused) pen.hold(clock); } else if (ui.id === 'story') ui.actions.pause(); } if (k === 'escape' && ui.id !== 'home') ui.id === 'play' ? ui.show('pause') : ui.back(); if (ui.id === 'story') { if (k === 'arrowright') jump(1); if (k === 'arrowleft') jump(-1); }
+  if (k === ' ') { if (pen && series) { if (!paused) pen.hold(clock); } else if (ui.id === 'story') ui.actions.pause(); } if (k === 'escape' && ui.id === 'home') app.skip(); if (k === 'escape' && ui.id !== 'home') ui.id === 'play' ? ui.show('pause') : ui.back(); if (ui.id === 'story') { if (k === 'arrowright') jump(1); if (k === 'arrowleft') jump(-1); }
 });
 addEventListener('keyup', e => { keys.delete(keyOf(e)); if (e.key === ' ' && pen && series) pen.release(clock); }); addEventListener('blur', () => { keys.clear(); if (pen) pen.held = -1; });
 const aimAt = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - (e.clientY - (e.pointerType === 'touch' ? 34 : 0)) / innerHeight * 2); const g = pointerToGoal(ndc, camera, ray); if (g) pen.aim = g; }; const drags = new Map(); let press0 = [0, 0];
@@ -331,7 +335,7 @@ async function followUp() {
   try { for (let i = 0; i < 1500 && !town.ready; i++) { town.ask(); await nap(); } if (!town.ready) return; await compile(town.group); await calmly(life.prepare(town, train, me)); for (let i = 0; i < 400 && mode === 'home' && town.prepare(me.x, me.z, low ? 500 : 900, low ? 90 : 220); i++) await nap(); await compile(town.group); } catch (e) { console.warn('ahead', e); }
 }
 const ownReload = () => { try { const was = sessionStorage.quiet; delete sessionStorage.quiet; return was; } catch { return false; } };
-if (film) await closer(); if (!film) { $('#still')?.addEventListener('transitionend', e => e.currentTarget.remove()); if (!['mine', 'queue', 'login'].includes(ui.id)) ui.show('home'); net.start((n, a) => ui.live(n, a), touch); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); if (!film && ui.id === 'home' && !ownReload() && !calm.matches && !window.__go) { runView(0, true); ui.draw(); } step(0); $('#still')?.classList.add('gone'); { const g = window.__go; if (g && ui.id === 'home') ui.show(g.to, { data: g }); } followUp(); if (!film) watchLink(g => ui.show('intro', { data: { game: g } }));
+if (film) await closer(); if (!film) { $('#still')?.addEventListener('transitionend', e => e.currentTarget.remove()); if (ui.id !== 'mine') ui.show('home'); net.start((n, a) => ui.live(n, a), touch, setSite); net.log('open', `${(performance.now() / 1000).toFixed(1)}s ${innerWidth}x${innerHeight}${low ? ' low' : ''}`); } setMode('home'); homeMood(); if (!film && ui.id === 'home' && !ownReload() && !calm.matches && !window.__go) { runView(0, true); ui.draw(); } step(0); $('#still')?.classList.add('gone'); { const g = window.__go; if (g && ui.id === 'home') ui.show(g.to, { data: g }); } followUp(); if (!film) watchLink(g => siteNow.hide.includes(g) ? ui.toast('এই খেলাটা এখন বন্ধ আছে।') : ui.show('intro', { data: { game: g } }));
 if (film) { $('#still')?.remove(); document.querySelector('.first')?.remove(); await world.prepareMirror(); world.fetchLate(); }
 if (film) window.__film = { setMode, step, crowd, games, life, train, world, me, renderer, scene, camera, story, start(i = 0) { setMode('story'); ended = false; clock = 0; cues.length = 0; bedNow = null; startShot(i); }, get ended() { return ended; }, get shot() { return si; }, get pen() { return pen; }, get clock() { return clock; }, cues, flat, jump: startShot, set cut(list) { list.forEach(([i, d]) => { flat[i].d = d; }); }, setMode, startSeries, startWalk, setTime, me, Sound };
 else {
